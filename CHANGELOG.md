@@ -4,6 +4,12 @@ All notable changes to scriptc will be documented in this file.
 
 ## Unreleased
 
+### Fixes
+
+- A static import of an ES module whose exports include a binding literally named `module.exports` now binds the module namespace in a Node island instead of that export, which keeps packages such as yargs callable through their `default` export.
+- An array literal can spread a union of same-element arrays and Sets, so a value typed `Set<string> | string[]` compiles in the form Orca's command-suggestion code uses instead of requiring a manual loop.
+- Regression coverage now pins the tsconfig `extends` strict-mode inheritance, the zod module-level `globalThis` configuration pattern, and narrowing `RegExpMatchArray | null` before `slice`.
+
 <!-- release:start -->
 
 ## 0.4.17
