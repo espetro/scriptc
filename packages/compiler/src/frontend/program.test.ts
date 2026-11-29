@@ -79,6 +79,35 @@ test("a load decides tsc's import elision once: the declaration-typed world hold
   }
 });
 
+test("strict compiler options inherit through an extends chain outside the project directory", () => {
+  const dir = mkdtempSync(join(tmpdir(), "scriptc-extends-strict-"));
+  const write = (name: string, text: string): void => {
+    mkdirSync(join(dir, dirname(name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  };
+  write(
+    "shared/base.json",
+    '{"compilerOptions":{"strict":true,"target":"es2022","module":"nodenext","moduleResolution":"nodenext","types":[],"noEmit":true}}',
+  );
+  write(
+    "project/tsconfig.json",
+    '{"extends":"../shared/base.json","compilerOptions":{},"include":["**/*"]}',
+  );
+  write("project/main.ts", "function read(input) { return input; }\nconsole.log(read(1));\n");
+  const load = loadProgram(join(dir, "project/main.ts"));
+  try {
+    const diagnostics = checkPreflight(load);
+    expect(
+      diagnostics.some(
+        (diag) => diag.code === "SC0001" && diag.message.includes("implicitly has an 'any' type"),
+      ),
+    ).toBe(true);
+  } finally {
+    load.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("program-root discovery does not fetch types for unrelated string calls", () => {
   const dir = mkdtempSync(join(tmpdir(), "scriptc-root-queries-"));
   const entry = join(dir, "main.ts");
