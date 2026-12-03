@@ -56,6 +56,12 @@ const KNOWN: Record<string, Known> = {
   "cjs-esm-named": { island: true },
   "cjs-lexer-aligned": { island: true },
   "create-require": { run: "SC1090" },
+  // The custom dialect compiles, but node:sqlite rows are null-prototype
+  // objects; adopting them as closed static row records is not exact yet.
+  "kysely-node-sqlite": {
+    divergence:
+      "node:sqlite rows are null-prototype objects and cannot yet adopt into closed static row records",
+  },
   "dotfolder": { island: true },
   "dual-package-kinds": { island: true },
   "dynamic-import": { island: true },
@@ -155,6 +161,7 @@ const OVERLAY_KNOWN: Record<string, Known> = {};
  * build stops instead. */
 const NATIVE: Record<string, readonly string[]> = {
   chalk4: ["ansi-styles", "chalk"],
+  "drizzle-node-sqlite": ["drizzle-orm"],
   "cjs-exports-accessor": ["painter", "palette"],
   "cjs-exports-accessor-twice": ["marker", "painter", "palette"],
   "prototype-accessor-dial": ["dial"],
@@ -171,6 +178,8 @@ const NATIVE: Record<string, readonly string[]> = {
  * for most of a minute. */
 const TIMEOUTS: Record<string, number> = {
   "commander-calc-async": 300_000,
+  "drizzle-node-sqlite": 300_000,
+  "kysely-node-sqlite": 300_000,
   "hono-zod-default-hook": 900_000,
   "hono-zod-validator": 900_000,
   undici5: 600_000,

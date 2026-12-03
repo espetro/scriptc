@@ -1,0 +1,4 @@
+//#region src/bun-sql/mysql/codecs.d.ts
+declare const bunSqlMySqlCodecs: import("../../mysql-core/codecs.js").MySqlCodecs;
+//#endregion
+export { bunSqlMySqlCodecs };

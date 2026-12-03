@@ -1,0 +1,78 @@
+import { entityKind } from "../entity.js";
+import { sql } from "../sql/sql.js";
+import { DrizzleQueryError } from "../errors.js";
+import { NoopLogger } from "../logger.js";
+import { SQLiteAsyncPreparedQuery, SQLiteAsyncSession, SQLiteAsyncTransaction } from "../sqlite-core/async/session.js";
+//#region src/bun-sqlite/session.ts
+const safeIntegersMark = "\n/* drizzle: safe integers */";
+var SQLiteBunSession = class extends SQLiteAsyncSession {
+	client;
+	relations;
+	options;
+	static [entityKind] = "SQLiteBunSession";
+	logger;
+	constructor(client, dialect, relations, options = {}) {
+		super(dialect, "sync");
+		this.client = client;
+		this.relations = relations;
+		this.options = options;
+		this.logger = options.logger ?? new NoopLogger();
+	}
+	exec(query) {
+		this.client.exec(query);
+	}
+	prepareQuery(query, mode, _prepare, executeMethod, mapper) {
+		let stmt;
+		try {
+			if (mapper) {
+				stmt = this.client.query(query.sql + safeIntegersMark);
+				stmt.safeIntegers(true);
+			} else stmt = this.client.query(query.sql);
+		} catch (e) {
+			throw new DrizzleQueryError(query.sql, this.options.paramsInErrors ? query.params : void 0, e);
+		}
+		return new SQLiteAsyncPreparedQuery("sync", executeMethod, {
+			all: (params) => {
+				if (mode === "arrays") return stmt.values(...params);
+				return stmt.all(...params);
+			},
+			get: (params) => {
+				if (mode === "arrays") return stmt.values(...params)[0];
+				return stmt.get(...params);
+			},
+			run: (params) => {
+				return stmt.run(...params);
+			}
+		}, query, mapper, mode, this.logger, this.options.paramsInErrors);
+	}
+	transaction(transaction, config = {}) {
+		const tx = new SQLiteBunTransaction("sync", this.dialect, this, this.relations);
+		let result;
+		const nativeTx = this.client.transaction(() => {
+			result = transaction(tx);
+		});
+		if (config.behavior === "concurrent") throw new Error("Concurrent transactions are not supported by driver");
+		nativeTx[config.behavior ?? "deferred"]();
+		return result;
+	}
+};
+var SQLiteBunTransaction = class SQLiteBunTransaction extends SQLiteAsyncTransaction {
+	static [entityKind] = "SQLiteBunTransaction";
+	transaction(transaction) {
+		const savepointName = `sp${this.nestedIndex}`;
+		const tx = new SQLiteBunTransaction("sync", this.dialect, this.session, this._.relations, this.nestedIndex + 1);
+		this.session.run(sql.raw(`savepoint ${savepointName}`));
+		try {
+			const result = transaction(tx);
+			this.session.run(sql.raw(`release savepoint ${savepointName}`));
+			return result;
+		} catch (err) {
+			try {
+				this.session.run(sql.raw(`rollback to savepoint ${savepointName}`));
+			} catch {}
+			throw err;
+		}
+	}
+};
+//#endregion
+export { SQLiteBunSession, SQLiteBunTransaction };

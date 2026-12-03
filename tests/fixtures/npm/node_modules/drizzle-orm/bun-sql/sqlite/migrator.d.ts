@@ -1,0 +1,7 @@
+import { BunSQLiteDatabase } from "./driver.js";
+import { MigrationConfig } from "../../migrator.js";
+import { AnyRelations } from "../../relations.js";
+//#region src/bun-sql/sqlite/migrator.d.ts
+declare function migrate<TRelations extends AnyRelations>(db: BunSQLiteDatabase<TRelations>, config: MigrationConfig): Promise<void | import("../../migrator.js").MigratorInitFailResponse>;
+//#endregion
+export { migrate };

@@ -1,0 +1,4 @@
+//#region src/effect-postgres/codecs.d.ts
+declare const effectPgCodecs: import("../pg-core/codecs.js").PgCodecs;
+//#endregion
+export { effectPgCodecs };

@@ -1,0 +1,6 @@
+{
+ "order": [
+  "<repo>/tests/fixtures/npm/cases/kysely-node-sqlite/main.ts"
+ ],
+ "diags": []
+}

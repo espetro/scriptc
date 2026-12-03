@@ -1,0 +1,4 @@
+//#region src/singlestore/codecs.d.ts
+declare const singleStoreCodecs: import("../singlestore-core/codecs.js").SingleStoreCodecs;
+//#endregion
+export { singleStoreCodecs };

@@ -1,0 +1,14 @@
+import { entityKind, is } from "../entity.js";
+//#region src/query-builders/query-builder.ts
+var TypedQueryBuilder = class {
+	static [entityKind] = "TypedQueryBuilder";
+	static [Symbol.hasInstance](value) {
+		return is(value, this);
+	}
+	/** @internal */
+	getSelectedFields() {
+		return this._.selectedFields;
+	}
+};
+//#endregion
+export { TypedQueryBuilder };

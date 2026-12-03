@@ -1,0 +1,4 @@
+//#region src/neon-serverless/codecs.d.ts
+declare const neonServerlessCodecs: import("../pg-core/codecs.js").PgCodecs;
+//#endregion
+export { neonServerlessCodecs };

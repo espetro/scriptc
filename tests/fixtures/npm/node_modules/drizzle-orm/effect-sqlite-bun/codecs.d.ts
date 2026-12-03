@@ -1,0 +1,4 @@
+//#region src/effect-sqlite-bun/codecs.d.ts
+declare const effectSQLiteBunCodecs: import("../sqlite-core/codecs.js").SQLiteCodecs;
+//#endregion
+export { effectSQLiteBunCodecs };
