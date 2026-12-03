@@ -162,6 +162,7 @@ const OVERLAY_KNOWN: Record<string, Known> = {};
 const NATIVE: Record<string, readonly string[]> = {
   chalk4: ["ansi-styles", "chalk"],
   "drizzle-node-sqlite": ["drizzle-orm"],
+  "drizzle-sqlite-proxy": ["drizzle-orm"],
   "cjs-exports-accessor": ["painter", "palette"],
   "cjs-exports-accessor-twice": ["marker", "painter", "palette"],
   "prototype-accessor-dial": ["dial"],
@@ -179,6 +180,7 @@ const NATIVE: Record<string, readonly string[]> = {
 const TIMEOUTS: Record<string, number> = {
   "commander-calc-async": 300_000,
   "drizzle-node-sqlite": 300_000,
+  "drizzle-sqlite-proxy": 300_000,
   "kysely-node-sqlite": 300_000,
   "hono-zod-default-hook": 900_000,
   "hono-zod-validator": 900_000,
