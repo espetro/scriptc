@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/node-sqlite";
 import { eq } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { alias, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const users = sqliteTable("users", {
   id: integer("id").primaryKey(),
@@ -29,7 +29,13 @@ const joined = await db
   .innerJoin(users, eq(posts.userId, users.id))
   .orderBy(posts.id);
 const postRows = await db.select().from(posts).orderBy(posts.id);
+const managers = alias(users, "managers");
+const selfJoined = await db
+  .select({ name: users.name, manager: managers.name })
+  .from(users)
+  .innerJoin(managers, eq(users.id, managers.id))
+  .orderBy(users.id);
 console.log(
-  `drizzle:${user[0]?.name}:${joined[0]?.name}:${joined[0]?.title}:${joined.length}:${postRows.length}`,
+  `drizzle:${user[0]?.name}:${joined[0]?.name}:${joined[0]?.title}:${joined.length}:${postRows.length}:${selfJoined.length}:${selfJoined[0]?.manager}`,
 );
 db.$client.close();
