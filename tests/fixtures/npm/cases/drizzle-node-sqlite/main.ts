@@ -18,12 +18,18 @@ db.$client.exec("create table posts (id integer primary key, user_id integer not
 await db.insert(users).values({ id: 1, name: "Ada" });
 await db.insert(users).values({ id: 2, name: "Grace" });
 await db.insert(posts).values({ id: 10, userId: 1, title: "first" });
+db.transaction((tx) => {
+  tx.update(users).set({ name: "Augusta" }).where(eq(users.id, 1)).run();
+  tx.insert(posts).values({ id: 11, userId: 2, title: "second" }).run();
+});
 const user = await db.select().from(users).where(eq(users.id, 1));
 const joined = await db
   .select({ title: posts.title, name: users.name })
   .from(posts)
   .innerJoin(users, eq(posts.userId, users.id))
   .orderBy(posts.id);
-const count = await db.update(users).set({ name: "Augusta" }).where(eq(users.id, 1));
-console.log(`drizzle:${user[0]?.name}:${joined[0]?.name}:${joined[0]?.title}:${joined.length}`);
+const postRows = await db.select().from(posts).orderBy(posts.id);
+console.log(
+  `drizzle:${user[0]?.name}:${joined[0]?.name}:${joined[0]?.title}:${joined.length}:${postRows.length}`,
+);
 db.$client.close();

@@ -71,6 +71,10 @@ const db = new Kysely<DB>({
 driver.exec("create table users (id integer primary key, name text not null)");
 await db.insertInto("users").values({ id: 1, name: "Ada" }).execute();
 await db.insertInto("users").values({ id: 2, name: "Grace" }).execute();
+await db.transaction().execute(async (trx) => {
+  await trx.updateTable("users").set({ name: "Augusta" }).where("id", "=", 1).execute();
+  await trx.insertInto("users").values({ id: 3, name: "Hedy" }).execute();
+});
 const rows = await db
   .selectFrom("users")
   .select("name")
