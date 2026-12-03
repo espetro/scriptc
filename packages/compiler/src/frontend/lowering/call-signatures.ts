@@ -724,17 +724,36 @@ export function paramShape(lowerer: Lowerer, param: ts.ParameterDeclaration): Pa
     if (acceptsUndefined) type = lowerer.promoteRuntimeOptionalParameter(param.name, type);
   }
   if (
-    type.kind === "func" &&
     !nativeExecutor &&
     isJsSourceFile(ts.getSourceFileOfNode(param)) &&
-    !lowerer.bareUndefinedArmedUnion(type)
+    type.kind !== "dyn" &&
+    type.kind !== "void" &&
+    !lowerer.bareUndefinedArmedUnion(type) &&
+    (type.kind === "func" ||
+      !checkedJsDocumentedParameter(lowerer, param))
   ) {
     // JavaScript callers may leave any argument out, whatever its
-    // documentation says: the callee then reads undefined. A callable
-    // parameter's slot must be able to hold it, so the parameter takes the
-    // undefined arm its JSDoc type otherwise lacks (a body that calls the
-    // callback reaches the same "not a function" answer Node gives).
+    // documentation says: the callee then reads undefined. The parameter's
+    // slot must be able to hold it, so it takes the undefined arm its
+    // JSDoc type otherwise lacks (a body that uses the value where the
+    // documented type is required reaches the same checked answer Node's
+    // operations give). In a file TypeScript checks, documented scalar
+    // types are enforced like TypeScript annotations — but a callable
+    // parameter still arms undefined, since a body that calls it reaches
+    // the same "not a function" answer Node gives.
     type = lowerer.promoteRuntimeOptionalParameter(param.name, type);
+    // Where the slot degrades to checked-dynamic storage (a virtual
+    // method's dyn family slot), the documented type stops describing
+    // what the binding holds: undefined reaches it whatever the checker
+    // proves. Reads must not narrow the stored value by the checker's
+    // control-flow type — `typeof x === 'boolean'` excludes the boolean
+    // arm for tsc, but the stored undefined is still there, and a read
+    // that converted to the narrowed type would throw where JavaScript
+    // proceeds.
+    const symbol = ts.isIdentifier(param.name)
+      ? lowerer.checker.getSymbolAtLocation(param.name)
+      : null;
+    if (symbol) lowerer.jsWidenedBindings.add(symbol);
   }
   if (type.kind === "void") {
     return { type: DYN, mode: param.questionToken ? "omittable" : "required" };
