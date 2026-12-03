@@ -56,12 +56,6 @@ const KNOWN: Record<string, Known> = {
   "cjs-esm-named": { island: true },
   "cjs-lexer-aligned": { island: true },
   "create-require": { run: "SC1090" },
-  // The custom dialect compiles, but node:sqlite rows are null-prototype
-  // objects; adopting them as closed static row records is not exact yet.
-  "kysely-node-sqlite": {
-    divergence:
-      "node:sqlite rows are null-prototype objects and cannot yet adopt into closed static row records",
-  },
   "dotfolder": { island: true },
   "dual-package-kinds": { island: true },
   "dynamic-import": { island: true },
