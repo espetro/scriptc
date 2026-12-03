@@ -12,6 +12,7 @@ import {
 
 interface DB {
   users: { id: number; name: string };
+  posts: { id: number; user_id: number; title: string };
 }
 
 function createDriver() {
@@ -69,6 +70,7 @@ const db = new Kysely<DB>({
 });
 
 driver.exec("create table users (id integer primary key, name text not null)");
+driver.exec("create table posts (id integer primary key, user_id integer not null, title text not null)");
 await db.insertInto("users").values({ id: 1, name: "Ada" }).execute();
 await db.insertInto("users").values({ id: 2, name: "Grace" }).execute();
 await db.transaction().execute(async (trx) => {
@@ -82,4 +84,27 @@ const rows = await db
   .orderBy("id", "desc")
   .execute();
 console.log(`kysely:${rows.map((row) => row.name).join(",")}:${rows.length}`);
+await db.insertInto("posts").values({ id: 10, user_id: 1, title: "first" }).execute();
+await db.insertInto("posts").values({ id: 11, user_id: 1, title: "second" }).execute();
+const joined = await db
+  .selectFrom("posts")
+  .innerJoin("users", "posts.user_id", "users.id")
+  .select(["users.name", "posts.title"])
+  .orderBy("posts.id")
+  .execute();
+const firstJoin = joined[0];
+console.log(`kysely-join:${joined.length}:${firstJoin?.name}:${firstJoin?.title}`);
+await db.deleteFrom("posts").where("id", "=", 11).execute();
+const remaining = await db.selectFrom("posts").select("id").execute();
+let rolledBack = "no";
+try {
+  await db.transaction().execute(async (trx) => {
+    await trx.insertInto("posts").values({ id: 12, user_id: 2, title: "ghost" }).execute();
+    throw new Error("boom");
+  });
+} catch {
+  rolledBack = "yes";
+}
+const afterRollback = await db.selectFrom("posts").select("id").execute();
+console.log(`kysely-more:${remaining.length}:${rolledBack}:${afterRollback.length}`);
 await db.destroy();
