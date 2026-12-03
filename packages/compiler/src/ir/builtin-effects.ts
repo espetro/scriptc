@@ -1030,6 +1030,7 @@ const MAY_THROW_LIB_FNS_PART_3: readonly IrLibFn[] = [
   "dyn.compare",
   "dyn.bitwise",
   "dyn.proxyNew",
+  "dyn.proxyNewClass",
   "dyn.classBasePrototype",
   "dyn.classInherit",
   "dyn.classSuper",
