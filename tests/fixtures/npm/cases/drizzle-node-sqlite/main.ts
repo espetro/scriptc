@@ -1,6 +1,6 @@
 import { drizzle } from "drizzle-orm/node-sqlite";
-import { eq } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { eq, gt, like } from "drizzle-orm";
+import { alias, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const users = sqliteTable("users", {
   id: integer("id").primaryKey(),
@@ -29,7 +29,29 @@ const joined = await db
   .innerJoin(users, eq(posts.userId, users.id))
   .orderBy(posts.id);
 const postRows = await db.select().from(posts).orderBy(posts.id);
+const managers = alias(users, "managers");
+const selfJoined = await db
+  .select({ name: users.name, manager: managers.name })
+  .from(users)
+  .innerJoin(managers, eq(users.id, managers.id))
+  .orderBy(users.id);
 console.log(
-  `drizzle:${user[0]?.name}:${joined[0]?.name}:${joined[0]?.title}:${joined.length}:${postRows.length}`,
+  `drizzle:${user[0]?.name}:${joined[0]?.name}:${joined[0]?.title}:${joined.length}:${postRows.length}:${selfJoined.length}:${selfJoined[0]?.manager}`,
+);
+const graces = await db.select().from(users).where(like(users.name, "G%"));
+const ids = await db.select().from(users).where(gt(users.id, 1));
+await db.update(users).set({ name: "Grace Hopper" }).where(eq(users.id, 2));
+const renamed = await db.select().from(users).where(eq(users.id, 2));
+try {
+  db.transaction((tx) => {
+    tx.insert(posts).values({ id: 12, userId: 1, title: "rolled back" }).run();
+    throw new Error("boom");
+  });
+} catch {
+  // rolled back
+}
+const finalPosts = await db.select().from(posts);
+console.log(
+  `drizzle-more:${graces.length}:${ids.length}:${renamed[0]?.name}:${finalPosts.length}`,
 );
 db.$client.close();
