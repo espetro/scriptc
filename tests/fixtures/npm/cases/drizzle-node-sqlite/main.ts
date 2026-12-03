@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/node-sqlite";
-import { eq, gt, like } from "drizzle-orm";
+import { defineRelations, eq, gt, like } from "drizzle-orm";
 import { alias, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 const users = sqliteTable("users", {
@@ -12,7 +12,13 @@ const posts = sqliteTable("posts", {
   title: text("title").notNull(),
 });
 
-const db = drizzle(":memory:");
+const schema = { users, posts };
+const relations = defineRelations(schema, (r) => ({
+  users: { posts: r.many.posts() },
+  posts: { author: r.one.users({ from: r.posts.userId, to: r.users.id }) },
+}));
+
+const db = drizzle(":memory:", { relations });
 db.$client.exec("create table users (id integer primary key, name text not null)");
 db.$client.exec("create table posts (id integer primary key, user_id integer not null, title text not null)");
 await db.insert(users).values({ id: 1, name: "Ada" });
@@ -53,5 +59,10 @@ try {
 const finalPosts = await db.select().from(posts);
 console.log(
   `drizzle-more:${graces.length}:${ids.length}:${renamed[0]?.name}:${finalPosts.length}`,
+);
+const relational = await (db as any).query.users.findMany({ with: { posts: true } });
+const firstUser = relational[0];
+console.log(
+  `drizzle-rel:${relational.length}:${firstUser?.name}:${firstUser?.posts.length}:${firstUser?.posts[0]?.title}`,
 );
 db.$client.close();
