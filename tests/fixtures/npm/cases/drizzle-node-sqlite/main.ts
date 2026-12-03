@@ -60,6 +60,28 @@ const finalPosts = await db.select().from(posts);
 console.log(
   `drizzle-more:${graces.length}:${ids.length}:${renamed[0]?.name}:${finalPosts.length}`,
 );
+db.transaction((tx) => {
+  tx.insert(users).values({ id: 3, name: "Hedy" }).run();
+  tx.transaction((tx2) => {
+    tx2.insert(users).values({ id: 4, name: "Inner" }).run();
+  });
+});
+try {
+  db.transaction((tx) => {
+    tx.transaction((tx2) => {
+      tx2.insert(users).values({ id: 5, name: "Ghost" }).run();
+      throw new Error("inner-boom");
+    });
+  });
+} catch {
+  // the inner savepoint rolls back the whole outer transaction
+}
+const nestedRows = await db.select().from(users).orderBy(users.id);
+console.log(
+  `drizzle-nested:${nestedRows.length}:${nestedRows.some((row) => row.name === "Ghost")}`,
+);
+const total = await db.$count(users);
+console.log(`drizzle-count:${total}`);
 const relational = await (db as any).query.users.findMany({ with: { posts: true } });
 const firstUser = relational[0];
 console.log(
