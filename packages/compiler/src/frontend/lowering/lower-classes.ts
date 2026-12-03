@@ -308,6 +308,7 @@ import {
   initializeRuntimeStatics,
   hasRuntimeStatics,
   runtimeStaticDefines,
+  runtimeStaticDefinesBefore,
 } from "./class-runtime-statics.js";
 import {
   reflectedClassMethodValue,
@@ -8718,9 +8719,10 @@ export function lowerClassStaticRead(
   // reads its own storage, as it would without the hook.
   if (
     hasRuntimeStatics(info) &&
-    !found?.field &&
     !name.startsWith("#") &&
-    (!found || runtimeStaticDefines(lowerer, info, name))
+    (found?.field
+      ? runtimeStaticDefinesBefore(lowerer, info, name, found.declarer)
+      : !found || runtimeStaticDefines(lowerer, info, name))
   )
     return {
       kind: "dynKeyGet",
