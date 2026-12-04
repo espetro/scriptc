@@ -729,8 +729,7 @@ export function paramShape(lowerer: Lowerer, param: ts.ParameterDeclaration): Pa
     type.kind !== "dyn" &&
     type.kind !== "void" &&
     !lowerer.bareUndefinedArmedUnion(type) &&
-    (type.kind === "func" ||
-      !checkedJsDocumentedParameter(lowerer, param))
+    (type.kind === "func" || !checkedJsDocumentedParameter(lowerer, param))
   ) {
     // JavaScript callers may leave any argument out, whatever its
     // documentation says: the callee then reads undefined. The parameter's
