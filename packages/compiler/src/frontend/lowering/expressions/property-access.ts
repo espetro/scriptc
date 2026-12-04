@@ -6159,6 +6159,8 @@ export function classFieldTarget(
     lowerer.classes.get(receiverType.className) ??
     lowerer.flushDeferredClass(receiverType.className);
   if (!info) return null;
+  if (fieldName.startsWith("#"))
+    fieldName = info.privateInstanceFieldNames?.get(fieldName) ?? fieldName;
   const fieldType = info.fields.get(fieldName);
   const lowerObjectReceiver = (): IrExpr => {
     let obj = represented;
