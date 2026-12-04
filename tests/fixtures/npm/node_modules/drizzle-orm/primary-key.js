@@ -1,0 +1,16 @@
+import { entityKind, is } from "./entity.js";
+//#region src/primary-key.ts
+var PrimaryKey = class {
+	table;
+	columns;
+	static [entityKind] = "PrimaryKey";
+	static [Symbol.hasInstance](value) {
+		return is(value, this);
+	}
+	constructor(table, columns) {
+		this.table = table;
+		this.columns = columns;
+	}
+};
+//#endregion
+export { PrimaryKey };

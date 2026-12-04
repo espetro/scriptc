@@ -1,0 +1,5 @@
+//#region src/netlify-db/codecs.d.ts
+declare const netlifyDbCodecs: import("../pg-core/codecs.js").PgCodecs;
+declare const netlifyDbTransactionCodecs: import("../pg-core/codecs.js").PgCodecs;
+//#endregion
+export { netlifyDbCodecs, netlifyDbTransactionCodecs };

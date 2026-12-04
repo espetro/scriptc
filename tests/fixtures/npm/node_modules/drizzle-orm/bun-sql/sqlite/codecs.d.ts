@@ -1,0 +1,4 @@
+//#region src/bun-sql/sqlite/codecs.d.ts
+declare const bunSqlSQLiteCodecs: import("../../sqlite-core/codecs.js").SQLiteCodecs;
+//#endregion
+export { bunSqlSQLiteCodecs };

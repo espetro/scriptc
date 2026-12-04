@@ -1,0 +1,4 @@
+//#region src/d1/codecs.d.ts
+declare const d1Codecs: import("../sqlite-core/codecs.js").SQLiteCodecs;
+//#endregion
+export { d1Codecs };

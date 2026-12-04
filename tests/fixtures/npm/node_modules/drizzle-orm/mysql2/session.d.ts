@@ -1,0 +1,37 @@
+import { makeMySql2RawTextTypeCast } from "./type-cast.js";
+import { entityKind } from "../entity.js";
+import { Query } from "../sql/sql.js";
+import { Logger } from "../logger.js";
+import { MySqlDialect } from "../mysql-core/dialect.js";
+import { AnyRelations } from "../relations.js";
+import { MySqlAsyncPreparedQuery, MySqlAsyncSession, MySqlAsyncTransaction } from "../mysql-core/async/session.js";
+import { Connection, FieldPacket, Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import { AnyMySqlMapper, MySqlPreparedQueryConfig, MySqlQueryResultHKT, MySqlTransactionConfig } from "../mysql-core/session.js";
+//#region src/mysql2/session.d.ts
+type MySql2Client = Pool | Connection;
+type MySqlRawQueryResult = [ResultSetHeader, undefined];
+type MySql2RawExecuteResult = MySqlRawQueryResult | [RowDataPacket[], FieldPacket[]] | [(ResultSetHeader | RowDataPacket[])[], (FieldPacket[] | undefined)[]];
+interface MySql2SessionOptions {
+  logger?: Logger;
+  paramsInErrors?: boolean;
+}
+declare class MySql2Session<TRelations extends AnyRelations> extends MySqlAsyncSession<MySqlQueryResultHKT, TRelations> {
+  private client;
+  private relations;
+  private options;
+  static readonly [entityKind]: string;
+  private logger;
+  private rawTextTypeCast;
+  constructor(client: MySql2Client, dialect: MySqlDialect, relations: TRelations, options: MySql2SessionOptions);
+  prepareQuery<T extends MySqlPreparedQueryConfig>(query: Query, mode: 'arrays' | 'objects' | 'raw', mapper?: AnyMySqlMapper): MySqlAsyncPreparedQuery<T>;
+  transaction<T>(transaction: (tx: MySql2Transaction<TRelations>) => Promise<T>, config?: MySqlTransactionConfig): Promise<T>;
+}
+declare class MySql2Transaction<TRelations extends AnyRelations> extends MySqlAsyncTransaction<MySql2QueryResultHKT, TRelations> {
+  static readonly [entityKind]: string;
+  transaction<T>(transaction: (tx: MySql2Transaction<TRelations>) => Promise<T>): Promise<T>;
+}
+interface MySql2QueryResultHKT extends MySqlQueryResultHKT {
+  type: [this['row']] extends [never] ? MySqlRawQueryResult : [this['row']] extends ['unknown'] ? MySql2RawExecuteResult : [this['row'][], FieldPacket[]];
+}
+//#endregion
+export { MySql2Client, MySql2QueryResultHKT, MySql2RawExecuteResult, MySql2Session, MySql2SessionOptions, MySql2Transaction, MySqlRawQueryResult, makeMySql2RawTextTypeCast };

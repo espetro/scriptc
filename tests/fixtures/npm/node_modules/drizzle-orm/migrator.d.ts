@@ -1,0 +1,31 @@
+import { MigrationMeta } from "./migrator.utils.js";
+//#region src/migrator.d.ts
+interface KitConfig {
+  out: string;
+  schema: string;
+}
+interface MigrationConfig {
+  migrationsFolder: string;
+  migrationsTable?: string;
+  migrationsSchema?: string;
+}
+interface MigrationFromJournalConfig {
+  migrationsJournal: MigrationsJournal;
+  migrationsTable?: string;
+}
+type MigrationsJournal = {
+  sql: string;
+  timestamp: number;
+  name: string;
+}[];
+/** Only gets returned if migrator failed with `init: true` used by `drizzle-kit pull --init`*/
+interface MigratorInitFailResponse {
+  exitCode: 'databaseMigrations' | 'localMigrations';
+}
+/** Only gets returned if migrator failed with `init: true` used by `drizzle-kit pull --init`*/
+interface MigratorInitFailResponse {
+  exitCode: 'databaseMigrations' | 'localMigrations';
+}
+declare function readMigrationFiles(config: MigrationConfig): MigrationMeta[];
+//#endregion
+export { KitConfig, MigrationConfig, MigrationFromJournalConfig, type MigrationMeta, MigrationsJournal, MigratorInitFailResponse, readMigrationFiles };

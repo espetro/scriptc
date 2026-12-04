@@ -1,0 +1,4 @@
+//#region src/tursodatabase/codecs.d.ts
+declare const tursoDatabaseCodecs: import("../sqlite-core/codecs.js").SQLiteCodecs;
+//#endregion
+export { tursoDatabaseCodecs };

@@ -1,0 +1,589 @@
+{
+  "name": "drizzle-orm",
+  "version": "1.0.0-rc.6",
+  "description": "Drizzle ORM package for SQL databases",
+  "type": "module",
+  "scripts": {
+    "build": "bun --bun run scripts/build.ts",
+    "build:artifact": "pnpm build",
+    "b": "pnpm build",
+    "test:types": "cd type-tests && tsc7",
+    "test": "vitest run",
+    "pack": "(cd dist && npm pack --pack-destination ..) && rm -f package.tgz && mv *.tgz package.tgz",
+    "pack:artifact": "pnpm run pack",
+    "publish": "npm publish package.tgz"
+  },
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./postgres/client": {
+      "types": "./postgres/client/dist/index.d.ts",
+      "workerd": "./postgres/client/dist/cf.js",
+      "deno": "./postgres/client/dist/deno.js",
+      "bun": "./postgres/client/dist/index.js",
+      "node": "./postgres/client/dist/index.js"
+    },
+    "./postgres/client/core": {
+      "types": "./postgres/client/dist/core.d.ts",
+      "default": "./postgres/client/dist/core.js"
+    },
+    "./postgres/client/node": {
+      "types": "./postgres/client/dist/node.d.ts",
+      "default": "./postgres/client/dist/node.js"
+    },
+    "./postgres/client/deno": {
+      "types": "./postgres/client/dist/deno.d.ts",
+      "default": "./postgres/client/dist/deno.js"
+    },
+    "./postgres/client/cf": {
+      "types": "./postgres/client/dist/cf.d.ts",
+      "default": "./postgres/client/dist/cf.js"
+    },
+    "./postgres/client/replication": {
+      "types": "./postgres/client/dist/replication.d.ts",
+      "default": "./postgres/client/dist/replication.js"
+    },
+    "./postgres/client/cdc": {
+      "types": "./postgres/client/dist/cdc.d.ts",
+      "default": "./postgres/client/dist/cdc.js"
+    },
+    "./postgres/client/neon-ws": {
+      "types": "./postgres/client/dist/neon-ws.d.ts",
+      "default": "./postgres/client/dist/neon-ws.js"
+    },
+    "./postgres/client/pglite": {
+      "types": "./postgres/client/dist/pglite.d.ts",
+      "default": "./postgres/client/dist/pglite.js"
+    },
+    "./postgres/client/neon-http": {
+      "types": "./postgres/client/dist/neon-http.d.ts",
+      "default": "./postgres/client/dist/neon-http.js"
+    },
+    "./postgres/client/http": {
+      "types": "./postgres/client/dist/http.d.ts",
+      "default": "./postgres/client/dist/http.js"
+    },
+    "./postgres/client/geometry": {
+      "types": "./postgres/client/dist/geometry.d.ts",
+      "default": "./postgres/client/dist/geometry.js"
+    },
+    "./postgres/client/json": {
+      "types": "./postgres/client/dist/json.d.ts",
+      "default": "./postgres/client/dist/json.js"
+    },
+    "./postgres/client/brand": {
+      "types": "./postgres/client/dist/brand.d.ts",
+      "default": "./postgres/client/dist/brand.js"
+    },
+    "./postgres/client/aurora": {
+      "types": "./postgres/client/dist/aurora.d.ts",
+      "default": "./postgres/client/dist/aurora.js"
+    },
+    "./postgres/client/telemetry": {
+      "types": "./postgres/client/dist/telemetry.d.ts",
+      "default": "./postgres/client/dist/telemetry.js"
+    },
+    "./postgres/client/buffer-polyfill": {
+      "types": "./postgres/client/dist/buffer-polyfill.d.ts",
+      "default": "./postgres/client/dist/buffer-polyfill.js"
+    },
+    "./postgres/client/compat-kysely": {
+      "types": "./postgres/client/dist/compat/kysely.d.ts",
+      "workerd": "./postgres/client/dist/compat/kysely-cf.js",
+      "deno": "./postgres/client/dist/compat/kysely-deno.js",
+      "bun": "./postgres/client/dist/compat/kysely-node.js",
+      "node": "./postgres/client/dist/compat/kysely-node.js"
+    },
+    "./postgres/client/compat-prisma7": {
+      "types": "./postgres/client/dist/compat/prisma7.d.ts",
+      "workerd": "./postgres/client/dist/compat/prisma7-cf.js",
+      "deno": "./postgres/client/dist/compat/prisma7-deno.js",
+      "bun": "./postgres/client/dist/compat/prisma7-node.js",
+      "node": "./postgres/client/dist/compat/prisma7-node.js"
+    },
+    "./postgres/client/compat-prisma8": {
+      "types": "./postgres/client/dist/compat/prisma8.d.ts",
+      "workerd": "./postgres/client/dist/compat/prisma8-cf.js",
+      "deno": "./postgres/client/dist/compat/prisma8-deno.js",
+      "bun": "./postgres/client/dist/compat/prisma8-node.js",
+      "node": "./postgres/client/dist/compat/prisma8-node.js"
+    },
+    "./postgres/client/effect": {
+      "types": "./postgres/client/dist/effect/index.d.ts",
+      "workerd": "./postgres/client/dist/effect/cf.js",
+      "deno": "./postgres/client/dist/effect/deno.js",
+      "bun": "./postgres/client/dist/effect/index.js",
+      "node": "./postgres/client/dist/effect/index.js"
+    },
+    "./postgres/client/effect/node": {
+      "types": "./postgres/client/dist/effect/node.d.ts",
+      "default": "./postgres/client/dist/effect/node.js"
+    },
+    "./postgres/client/effect/cf": {
+      "types": "./postgres/client/dist/effect/cf.d.ts",
+      "default": "./postgres/client/dist/effect/cf.js"
+    },
+    "./postgres/client/effect/deno": {
+      "types": "./postgres/client/dist/effect/deno.d.ts",
+      "default": "./postgres/client/dist/effect/deno.js"
+    },
+    "./postgres/client/effect/core": {
+      "types": "./postgres/client/dist/effect/core.d.ts",
+      "default": "./postgres/client/dist/effect/core.js"
+    },
+    "./postgres/client/effect/neon-ws": {
+      "types": "./postgres/client/dist/effect/neon-ws.d.ts",
+      "default": "./postgres/client/dist/effect/neon-ws.js"
+    },
+    "./postgres/client/effect/pglite": {
+      "types": "./postgres/client/dist/effect/pglite.d.ts",
+      "default": "./postgres/client/dist/effect/pglite.js"
+    },
+    "./postgres/client/effect/http": {
+      "types": "./postgres/client/dist/effect/http.d.ts",
+      "default": "./postgres/client/dist/effect/http.js"
+    },
+    "./postgres/client/effect/neon-http": {
+      "types": "./postgres/client/dist/effect/neon-http.d.ts",
+      "default": "./postgres/client/dist/effect/neon-http.js"
+    },
+    "./postgres/client/effect/aurora": {
+      "types": "./postgres/client/dist/effect/aurora.d.ts",
+      "default": "./postgres/client/dist/effect/aurora.js"
+    },
+    "./*": {
+      "types": "./*.d.ts",
+      "default": "./*.js"
+    }
+  },
+  "imports": {
+    "#postgres": {
+      "types": "./postgres/client/dist/index.d.ts",
+      "workerd": "./postgres/client/dist/cf.js",
+      "deno": "./postgres/client/dist/deno.js",
+      "bun": "./postgres/client/dist/index.js",
+      "node": "./postgres/client/dist/index.js"
+    },
+    "#postgres/core": {
+      "types": "./postgres/client/dist/core.d.ts",
+      "default": "./postgres/client/dist/core.js"
+    },
+    "#postgres/node": {
+      "types": "./postgres/client/dist/node.d.ts",
+      "default": "./postgres/client/dist/node.js"
+    },
+    "#postgres/deno": {
+      "types": "./postgres/client/dist/deno.d.ts",
+      "default": "./postgres/client/dist/deno.js"
+    },
+    "#postgres/cf": {
+      "types": "./postgres/client/dist/cf.d.ts",
+      "default": "./postgres/client/dist/cf.js"
+    },
+    "#postgres/replication": {
+      "types": "./postgres/client/dist/replication.d.ts",
+      "default": "./postgres/client/dist/replication.js"
+    },
+    "#postgres/cdc": {
+      "types": "./postgres/client/dist/cdc.d.ts",
+      "default": "./postgres/client/dist/cdc.js"
+    },
+    "#postgres/neon-ws": {
+      "types": "./postgres/client/dist/neon-ws.d.ts",
+      "default": "./postgres/client/dist/neon-ws.js"
+    },
+    "#postgres/pglite": {
+      "types": "./postgres/client/dist/pglite.d.ts",
+      "default": "./postgres/client/dist/pglite.js"
+    },
+    "#postgres/neon-http": {
+      "types": "./postgres/client/dist/neon-http.d.ts",
+      "default": "./postgres/client/dist/neon-http.js"
+    },
+    "#postgres/http": {
+      "types": "./postgres/client/dist/http.d.ts",
+      "default": "./postgres/client/dist/http.js"
+    },
+    "#postgres/geometry": {
+      "types": "./postgres/client/dist/geometry.d.ts",
+      "default": "./postgres/client/dist/geometry.js"
+    },
+    "#postgres/json": {
+      "types": "./postgres/client/dist/json.d.ts",
+      "default": "./postgres/client/dist/json.js"
+    },
+    "#postgres/brand": {
+      "types": "./postgres/client/dist/brand.d.ts",
+      "default": "./postgres/client/dist/brand.js"
+    },
+    "#postgres/aurora": {
+      "types": "./postgres/client/dist/aurora.d.ts",
+      "default": "./postgres/client/dist/aurora.js"
+    },
+    "#postgres/telemetry": {
+      "types": "./postgres/client/dist/telemetry.d.ts",
+      "default": "./postgres/client/dist/telemetry.js"
+    },
+    "#postgres/buffer-polyfill": {
+      "types": "./postgres/client/dist/buffer-polyfill.d.ts",
+      "default": "./postgres/client/dist/buffer-polyfill.js"
+    },
+    "#postgres/compat-kysely": {
+      "types": "./postgres/client/dist/compat/kysely.d.ts",
+      "workerd": "./postgres/client/dist/compat/kysely-cf.js",
+      "deno": "./postgres/client/dist/compat/kysely-deno.js",
+      "bun": "./postgres/client/dist/compat/kysely-node.js",
+      "node": "./postgres/client/dist/compat/kysely-node.js"
+    },
+    "#postgres/compat-prisma7": {
+      "types": "./postgres/client/dist/compat/prisma7.d.ts",
+      "workerd": "./postgres/client/dist/compat/prisma7-cf.js",
+      "deno": "./postgres/client/dist/compat/prisma7-deno.js",
+      "bun": "./postgres/client/dist/compat/prisma7-node.js",
+      "node": "./postgres/client/dist/compat/prisma7-node.js"
+    },
+    "#postgres/compat-prisma8": {
+      "types": "./postgres/client/dist/compat/prisma8.d.ts",
+      "workerd": "./postgres/client/dist/compat/prisma8-cf.js",
+      "deno": "./postgres/client/dist/compat/prisma8-deno.js",
+      "bun": "./postgres/client/dist/compat/prisma8-node.js",
+      "node": "./postgres/client/dist/compat/prisma8-node.js"
+    },
+    "#postgres/effect": {
+      "types": "./postgres/client/dist/effect/index.d.ts",
+      "workerd": "./postgres/client/dist/effect/cf.js",
+      "deno": "./postgres/client/dist/effect/deno.js",
+      "bun": "./postgres/client/dist/effect/index.js",
+      "node": "./postgres/client/dist/effect/index.js"
+    },
+    "#postgres/effect/node": {
+      "types": "./postgres/client/dist/effect/node.d.ts",
+      "default": "./postgres/client/dist/effect/node.js"
+    },
+    "#postgres/effect/cf": {
+      "types": "./postgres/client/dist/effect/cf.d.ts",
+      "default": "./postgres/client/dist/effect/cf.js"
+    },
+    "#postgres/effect/deno": {
+      "types": "./postgres/client/dist/effect/deno.d.ts",
+      "default": "./postgres/client/dist/effect/deno.js"
+    },
+    "#postgres/effect/core": {
+      "types": "./postgres/client/dist/effect/core.d.ts",
+      "default": "./postgres/client/dist/effect/core.js"
+    },
+    "#postgres/effect/neon-ws": {
+      "types": "./postgres/client/dist/effect/neon-ws.d.ts",
+      "default": "./postgres/client/dist/effect/neon-ws.js"
+    },
+    "#postgres/effect/pglite": {
+      "types": "./postgres/client/dist/effect/pglite.d.ts",
+      "default": "./postgres/client/dist/effect/pglite.js"
+    },
+    "#postgres/effect/http": {
+      "types": "./postgres/client/dist/effect/http.d.ts",
+      "default": "./postgres/client/dist/effect/http.js"
+    },
+    "#postgres/effect/neon-http": {
+      "types": "./postgres/client/dist/effect/neon-http.d.ts",
+      "default": "./postgres/client/dist/effect/neon-http.js"
+    },
+    "#postgres/effect/aurora": {
+      "types": "./postgres/client/dist/effect/aurora.d.ts",
+      "default": "./postgres/client/dist/effect/aurora.js"
+    }
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "provenance": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/drizzle-team/drizzle-orm.git"
+  },
+  "homepage": "https://orm.drizzle.team",
+  "keywords": [
+    "drizzle",
+    "orm",
+    "pg",
+    "mysql",
+    "singlestore",
+    "postgresql",
+    "postgres",
+    "sqlite",
+    "database",
+    "sql",
+    "typescript",
+    "ts",
+    "drizzle-orm"
+  ],
+  "author": "Drizzle Team",
+  "license": "Apache-2.0",
+  "bugs": {
+    "url": "https://github.com/drizzle-team/drizzle-orm/issues"
+  },
+  "peerDependencies": {
+    "@aws/aurora-dsql-node-postgres-connector": ">=0.1.9",
+    "@aws/aurora-dsql-postgresjs-connector": ">=0.3.0",
+    "@aws-sdk/client-rds-data": ">=3",
+    "@cloudflare/workers-types": ">=4",
+    "@effect/sql-d1": ">=4.0.0",
+    "@effect/sql-libsql": ">=4.0.0",
+    "@effect/sql-mysql2": ">=4.0.0",
+    "@effect/sql-pg": ">=4.0.0",
+    "@effect/sql-pglite": ">=4.0.0",
+    "@effect/sql-sqlite-bun": ">=4.0.0",
+    "@effect/sql-sqlite-do": ">=4.0.0",
+    "@effect/sql-sqlite-node": ">=4.0.0",
+    "@effect/sql-sqlite-wasm": ">=4.0.0",
+    "@electric-sql/pglite": ">=0.2.0",
+    "@libsql/client": ">=0.10.0",
+    "@libsql/client-wasm": ">=0.10.0",
+    "@neondatabase/serverless": ">=0.10.0",
+    "@op-engineering/op-sqlite": ">=17",
+    "@opentelemetry/api": "^1.4.1",
+    "@planetscale/database": ">=1.13",
+    "@sinclair/typebox": ">=0.34.8",
+    "@sqlitecloud/drivers": ">=1.0.653",
+    "@tidbcloud/serverless": "*",
+    "@tursodatabase/database": ">=0.7.1",
+    "@tursodatabase/database-common": ">=0.7.1",
+    "@tursodatabase/database-wasm": ">=0.7.1",
+    "@tursodatabase/serverless": ">=1.4.0",
+    "@tursodatabase/sync": ">=0.7.1",
+    "@types/better-sqlite3": "*",
+    "@types/mssql": ">=9.1.11",
+    "@types/pg": "*",
+    "@types/sql.js": "*",
+    "@vercel/postgres": ">=0.8.0",
+    "@xata.io/client": "*",
+    "arktype": ">=2.0.0",
+    "better-sqlite3": ">=9.3.0",
+    "bun-types": "*",
+    "effect": ">=4.0.0",
+    "expo-sqlite": ">=14.0.0",
+    "mssql": ">=11.0.1",
+    "mysql2": ">=2",
+    "pg": ">=8",
+    "postgres": ">=3",
+    "sql.js": ">=1",
+    "sqlite3": ">=5",
+    "typebox": ">=1.2.0",
+    "valibot": ">=1.0.0-beta.7",
+    "zod": "^3.25.0 || ^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/mssql": {
+      "optional": true
+    },
+    "mssql": {
+      "optional": true
+    },
+    "arktype": {
+      "optional": true
+    },
+    "mysql2": {
+      "optional": true
+    },
+    "@vercel/postgres": {
+      "optional": true
+    },
+    "@xata.io/client": {
+      "optional": true
+    },
+    "better-sqlite3": {
+      "optional": true
+    },
+    "@types/better-sqlite3": {
+      "optional": true
+    },
+    "sqlite3": {
+      "optional": true
+    },
+    "sql.js": {
+      "optional": true
+    },
+    "@types/sql.js": {
+      "optional": true
+    },
+    "@cloudflare/workers-types": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    },
+    "@types/pg": {
+      "optional": true
+    },
+    "postgres": {
+      "optional": true
+    },
+    "@neondatabase/serverless": {
+      "optional": true
+    },
+    "bun-types": {
+      "optional": true
+    },
+    "@aws/aurora-dsql-node-postgres-connector": {
+      "optional": true
+    },
+    "@aws/aurora-dsql-postgresjs-connector": {
+      "optional": true
+    },
+    "@aws-sdk/client-rds-data": {
+      "optional": true
+    },
+    "@planetscale/database": {
+      "optional": true
+    },
+    "@libsql/client": {
+      "optional": true
+    },
+    "@libsql/client-wasm": {
+      "optional": true
+    },
+    "@opentelemetry/api": {
+      "optional": true
+    },
+    "expo-sqlite": {
+      "optional": true
+    },
+    "@op-engineering/op-sqlite": {
+      "optional": true
+    },
+    "@electric-sql/pglite": {
+      "optional": true
+    },
+    "@sqlitecloud/drivers": {
+      "optional": true
+    },
+    "@tidbcloud/serverless": {
+      "optional": true
+    },
+    "@sinclair/typebox": {
+      "optional": true
+    },
+    "@tursodatabase/database": {
+      "optional": true
+    },
+    "@tursodatabase/sync": {
+      "optional": true
+    },
+    "@tursodatabase/database-wasm": {
+      "optional": true
+    },
+    "@tursodatabase/database-common": {
+      "optional": true
+    },
+    "@tursodatabase/serverless": {
+      "optional": true
+    },
+    "effect": {
+      "optional": true
+    },
+    "@effect/sql-d1": {
+      "optional": true
+    },
+    "@effect/sql-mysql2": {
+      "optional": true
+    },
+    "@effect/sql-pg": {
+      "optional": true
+    },
+    "@effect/sql-pglite": {
+      "optional": true
+    },
+    "@effect/sql-sqlite-bun": {
+      "optional": true
+    },
+    "@effect/sql-sqlite-do": {
+      "optional": true
+    },
+    "@effect/sql-sqlite-node": {
+      "optional": true
+    },
+    "@effect/sql-sqlite-wasm": {
+      "optional": true
+    },
+    "@effect/sql-libsql": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    },
+    "valibot": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@arktype/attest": "^0.46.0",
+    "@aws-sdk/client-rds-data": "^3.914.0",
+    "@aws/aurora-dsql-node-postgres-connector": "^0.1.9",
+    "@aws/aurora-dsql-postgresjs-connector": "^0.3.0",
+    "@cloudflare/workers-types": "^4.20251004.0",
+    "@effect/sql-d1": "4.1.4",
+    "@effect/sql-libsql": "4.1.4",
+    "@effect/sql-mysql2": "4.1.4",
+    "@effect/sql-pg": "4.1.4",
+    "@effect/sql-pglite": "4.1.4",
+    "@effect/sql-sqlite-bun": "4.1.4",
+    "@effect/sql-sqlite-do": "4.1.4",
+    "@effect/sql-sqlite-node": "4.1.4",
+    "@effect/sql-sqlite-wasm": "4.1.4",
+    "@electric-sql/pglite": "^0.5.15",
+    "@libsql/client": "^0.10.0",
+    "@libsql/client-wasm": "^0.10.0",
+    "@miniflare/d1": "^2.14.4",
+    "@neondatabase/serverless": "^0.10.0",
+    "@op-engineering/op-sqlite": "^17.1.3",
+    "@opentelemetry/api": "^1.4.1",
+    "@originjs/vite-plugin-commonjs": "^1.0.3",
+    "@planetscale/database": "^1.16.0",
+    "@sinclair/typebox": "^0.34.48",
+    "@sqlitecloud/drivers": "^1.0.653",
+    "@tidbcloud/serverless": "^0.1.1",
+    "@tursodatabase/database": "0.7.1",
+    "@tursodatabase/database-common": "0.7.1",
+    "@tursodatabase/database-wasm": "0.7.1",
+    "@tursodatabase/serverless": "1.4.0",
+    "@tursodatabase/sync": "0.7.1",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/mssql": "^9.1.11",
+    "@types/node": "^25.4.0",
+    "@types/pg": "^8.10.1",
+    "@types/react": "^18.2.45",
+    "@types/sql.js": "^1.4.4",
+    "@vercel/postgres": "^0.8.0",
+    "@xata.io/client": "^0.29.3",
+    "arktype": "^2.1.10",
+    "better-sqlite3": "^13.0.3",
+    "bun-types": "^1.4.4",
+    "cpy": "^10.1.0",
+    "effect": "4.1.4",
+    "expo-sqlite": "^14.0.0",
+    "glob": "^11.0.1",
+    "mssql": "^11.0.1",
+    "mysql2": "^3.14.1",
+    "pg": "^8.11.0",
+    "postgres": "^4.1.1",
+    "react": "^18.2.0",
+    "sql.js": "^1.8.0",
+    "sqlite3": "^5.1.2",
+    "ts-morph": "^25.0.1",
+    "tslib": "^2.5.2",
+    "tsx": "^3.12.7",
+    "typebox": "1.2.0",
+    "valibot": "1.0.0-beta.7",
+    "zod": "^3.20.2"
+  }
+}

@@ -1,0 +1,4 @@
+//#region src/planetscale-serverless/codecs.d.ts
+declare const planetscaleServerlessCodecs: import("../mysql-core/codecs.js").MySqlCodecs;
+//#endregion
+export { planetscaleServerlessCodecs };

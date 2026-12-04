@@ -1,0 +1,67 @@
+import { CockroachCodecs, CockroachType } from "./codecs.js";
+import { CockroachMaterializedView } from "./view.js";
+import { CockroachSession } from "./session.js";
+import { entityKind } from "../entity.js";
+import { RowsMapperGenerator, UpdateSet } from "../utils.js";
+import { CodecsCollection } from "../codecs.js";
+import { Query, SQL } from "../sql/sql.js";
+import { MigrationConfig, MigrationMeta, MigratorInitFailResponse } from "../migrator.js";
+import { BuildRelationalQueryConfig, BuildRelationalQueryResult, RelationalRowsMapperGenerator } from "../relations.js";
+import { CockroachTable } from "./table.js";
+import { CockroachDeleteConfig, CockroachInsertConfig, CockroachUpdateConfig } from "./query-builders/index.js";
+import { CockroachSelectConfig } from "./query-builders/select.types.js";
+//#region src/cockroach-core/dialect.d.ts
+interface CockroachDialectConfig {
+  useJitMappers?: boolean;
+  codecs?: CockroachCodecs;
+}
+declare class CockroachDialect {
+  static readonly [entityKind]: string;
+  static [Symbol.hasInstance](value: unknown): boolean;
+  readonly codecs: CodecsCollection<CockroachType>;
+  readonly mapperGenerators: {
+    rows: RowsMapperGenerator;
+    relationalRows: RelationalRowsMapperGenerator;
+  };
+  constructor(config?: CockroachDialectConfig);
+  migrate(migrations: MigrationMeta[], session: CockroachSession, config: string | MigrationConfig): Promise<void | MigratorInitFailResponse>;
+  escapeName(name: string): string;
+  escapeParam(num: number): string;
+  escapeString(str: string): string;
+  private buildWithCTE;
+  buildDeleteQuery({ table, where, returning, withList }: CockroachDeleteConfig): SQL;
+  buildUpdateSet(table: CockroachTable, set: UpdateSet): SQL;
+  buildUpdateQuery({ table, set, where, returning, withList, from, joins }: CockroachUpdateConfig): SQL;
+  /**
+   * Builds selection SQL with provided fields/expressions
+   *
+   * Examples:
+   *
+   * `select <selection> from`
+   *
+   * `insert ... returning <selection>`
+   *
+   * If `isSingleTable` is true, then columns won't be prefixed with table name
+   */
+  private buildSelection;
+  private buildJoins;
+  private buildFromTable;
+  buildSelectQuery({ withList, fieldsFlat, where, having, table, joins, orderBy, groupBy, limit, offset, lockingClause, distinct, setOperators }: CockroachSelectConfig): SQL;
+  buildSetOperations(leftSelect: SQL, setOperators: CockroachSelectConfig['setOperators']): SQL;
+  buildSetOperationQuery({ leftSelect, setOperator }: {
+    leftSelect: SQL;
+    setOperator: CockroachSelectConfig['setOperators'][number];
+  }): SQL;
+  buildSetOperationTail({ orderBy, limit, offset }: CockroachSelectConfig['setOperators'][number]): SQL | undefined;
+  buildInsertQuery({ table, values: valuesOrSelect, onConflict, returning, withList, select, columnList }: CockroachInsertConfig): SQL;
+  buildRefreshMaterializedViewQuery({ view, concurrently, withNoData }: {
+    view: CockroachMaterializedView;
+    concurrently?: boolean;
+    withNoData?: boolean;
+  }): SQL;
+  sqlToQuery(sql: SQL, invokeSource?: 'indexes' | undefined): Query;
+  buildRelationalQuery(config: Omit<BuildRelationalQueryConfig, 'through'>): BuildRelationalQueryResult;
+  private collectRelationalQuery;
+}
+//#endregion
+export { CockroachDialect, CockroachDialectConfig };

@@ -1,0 +1,12 @@
+import { entityKind } from "../entity.js";
+import mssql from "mssql";
+//#region src/node-mssql/pool.d.ts
+declare class AutoPool {
+  static readonly [entityKind]: string;
+  static [Symbol.hasInstance](value: unknown): boolean;
+  private pool;
+  constructor(config: string | mssql.config);
+  $instance(): Promise<mssql.ConnectionPool>;
+}
+//#endregion
+export { AutoPool };
