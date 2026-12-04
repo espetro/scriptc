@@ -8,3 +8,10 @@ if (typeof process.type === "undefined") {
 } else {
   console.log("electron", process.type);
 }
+
+// The optional-chain spellings bundlers emit for the same detection
+// (Emscripten's environment probe): the process object is never nullish
+// where these run, so the chains read the same undefined.
+var nodeDetect = globalThis.process?.versions?.node && globalThis.process?.type != "renderer";
+console.log("chain", typeof nodeDetect, nodeDetect ? "node" : "other");
+console.log("optional-type", globalThis.process?.type);
