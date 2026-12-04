@@ -1,0 +1,4 @@
+//#region src/better-sqlite3/codecs.d.ts
+declare const betterSQLite3Codecs: import("../sqlite-core/codecs.js").SQLiteCodecs;
+//#endregion
+export { betterSQLite3Codecs };

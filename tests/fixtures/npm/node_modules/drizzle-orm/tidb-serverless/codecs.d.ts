@@ -1,0 +1,4 @@
+//#region src/tidb-serverless/codecs.d.ts
+declare const tidbCodecs: import("../mysql-core/codecs.js").MySqlCodecs;
+//#endregion
+export { tidbCodecs };

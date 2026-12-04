@@ -1,0 +1,4 @@
+//#region src/neon-http/codecs.d.ts
+declare const neonHttpCodecs: import("../pg-core/codecs.js").PgCodecs;
+//#endregion
+export { neonHttpCodecs };

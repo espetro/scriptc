@@ -1,0 +1,4 @@
+//#region src/xata-http/codecs.d.ts
+declare const xataHttpCodecs: import("../pg-core/codecs.js").PgCodecs;
+//#endregion
+export { xataHttpCodecs };

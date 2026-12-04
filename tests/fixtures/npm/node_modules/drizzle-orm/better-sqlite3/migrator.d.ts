@@ -1,0 +1,7 @@
+import { BetterSQLite3Database } from "./driver.js";
+import { MigrationConfig } from "../migrator.js";
+import { AnyRelations } from "../relations.js";
+//#region src/better-sqlite3/migrator.d.ts
+declare function migrate<TRelations extends AnyRelations>(db: BetterSQLite3Database<TRelations>, config: MigrationConfig): void | import("../migrator.js").MigratorInitFailResponse;
+//#endregion
+export { migrate };

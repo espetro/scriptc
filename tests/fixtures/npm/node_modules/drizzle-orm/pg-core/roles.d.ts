@@ -1,0 +1,20 @@
+import { entityKind } from "../entity.js";
+//#region src/pg-core/roles.d.ts
+interface PgRoleConfig {
+  createDb?: boolean;
+  createRole?: boolean;
+  inherit?: boolean;
+}
+declare class PgRole {
+  readonly name: string;
+  static readonly [entityKind]: string;
+  static [Symbol.hasInstance](value: unknown): boolean;
+  readonly createDb: PgRoleConfig['createDb'];
+  readonly createRole: PgRoleConfig['createRole'];
+  readonly inherit: PgRoleConfig['inherit'];
+  constructor(name: string, config?: PgRoleConfig);
+  existing(): this;
+}
+declare function pgRole(name: string, config?: PgRoleConfig): PgRole;
+//#endregion
+export { PgRole, PgRoleConfig, pgRole };

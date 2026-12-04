@@ -1,0 +1,7 @@
+import { buildShape, createShapeGenerator } from "./shape.js";
+import { PostgresBatchItem, PostgresBatchItemResult, PostgresBatchOptions, PostgresBatchResponse, PostgresBatchResponseWithMetrics, PostgresBatchTransactionOptions, PostgresBulkInsertOptions, PostgresBulkInsertValue, PostgresBulkKeys, PostgresBulkResult, PostgresBulkUpdateOptions, PostgresBulkUpdateValue, PostgresClient, PostgresMultiPrepared, PostgresPreparedQuery, PostgresQueryResult, PostgresQueryResultHKT, PostgresSession, PostgresSessionOptions, PostgresSettledBatchResponse, PostgresTransaction } from "./session.js";
+import { PostgresDatabase } from "./driver-core.js";
+import { postgresCodecs } from "./codecs.js";
+import { drizzle } from "./driver.js";
+export * from "#postgres";
+export { PostgresBatchItem, PostgresBatchItemResult, PostgresBatchOptions, PostgresBatchResponse, PostgresBatchResponseWithMetrics, PostgresBatchTransactionOptions, PostgresBulkInsertOptions, PostgresBulkInsertValue, PostgresBulkKeys, PostgresBulkResult, PostgresBulkUpdateOptions, PostgresBulkUpdateValue, PostgresClient, PostgresDatabase, PostgresMultiPrepared, PostgresPreparedQuery, PostgresQueryResult, PostgresQueryResultHKT, PostgresSession, PostgresSessionOptions, PostgresSettledBatchResponse, PostgresTransaction, buildShape, createShapeGenerator, drizzle, postgresCodecs };

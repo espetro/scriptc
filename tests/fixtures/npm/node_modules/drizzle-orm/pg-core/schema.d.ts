@@ -1,0 +1,36 @@
+import { PgEnum, PgEnumObject } from "./columns/enum.js";
+import { pgSequence } from "./sequence.js";
+import { PgTableFn } from "./table.js";
+import { PgMaterializedViewFn, PgViewFn } from "./view.js";
+import { PgProcedureFn } from "./procedure.js";
+import { entityKind } from "../entity.js";
+import { Casing } from "../casing.js";
+import { NonArray, Writable } from "../utils.js";
+import { SQL, SQLWrapper } from "../sql/sql.js";
+//#region src/pg-core/schema.d.ts
+declare class PgSchema<TName extends string = string> implements SQLWrapper {
+  readonly schemaName: TName;
+  protected casing: Casing | undefined;
+  static readonly [entityKind]: string;
+  static [Symbol.hasInstance](value: unknown): boolean;
+  isExisting: boolean;
+  constructor(schemaName: TName, casing: Casing | undefined);
+  table: PgTableFn<TName>;
+  view: PgViewFn<TName>;
+  materializedView: PgMaterializedViewFn<TName>;
+  enum<U extends string, T extends Readonly<[U, ...U[]]>>(enumName: string, values: T | Writable<T>): PgEnum<Writable<T>>;
+  enum<E extends Record<string, string>>(enumName: string, enumObj: NonArray<E>): PgEnumObject<E>;
+  sequence: typeof pgSequence;
+  /**
+   * Declares a procedure in this schema — see {@link procedure}. drizzle-kit compiles it to
+   * `CREATE PROCEDURE "<schema>".<name>`, and `db.call()` calls it schema-qualified.
+   */
+  procedure: PgProcedureFn;
+  getSQL(): SQL;
+  shouldOmitSQLParens(): boolean;
+  existing(): this;
+}
+declare function isPgSchema(obj: unknown): obj is PgSchema;
+declare function pgSchema<T extends string>(name: T): PgSchema<T>;
+//#endregion
+export { PgSchema, isPgSchema, pgSchema };

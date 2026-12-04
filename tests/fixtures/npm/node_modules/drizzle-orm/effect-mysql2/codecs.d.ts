@@ -1,0 +1,4 @@
+//#region src/effect-mysql2/codecs.d.ts
+declare const effectMysql2Codecs: import("../mysql-core/codecs.js").MySqlCodecs;
+//#endregion
+export { effectMysql2Codecs };
