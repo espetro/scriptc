@@ -3379,6 +3379,24 @@ export function isEsModuleStamp(expr: ts.Expression): boolean {
  * publishing a hoisted function does not invoke its body. Later runnable
  * statements may call the export or mutate its receiver, and still need
  * the conservative TDZ scan over the whole prefix. */
+/** Whether a source file replaces its export table at least once is a
+ * fact of the file, not of the statement being classified — but the scan
+ * that answers it walks every statement, and pureCjsExport7 runs once per
+ * prologue statement. In generated mega-modules (an aws-sdk client index
+ * is thousands of `exports.x =` statements) the repeated scan compounds
+ * the TDZ walk into cubic time and the compile never finishes. Source
+ * files are immutable after parsing, so the verdict is memoized per
+ * file. */
+const cjsTableReplacement7 = new WeakMap<ts.SourceFile, boolean>();
+function fileReplacesCjsExports7(sf: ts.SourceFile): boolean {
+  let verdict = cjsTableReplacement7.get(sf);
+  if (verdict === undefined) {
+    verdict = sf.statements.nodes.some((s) => cjsExportAssignmentOf(s)?.kind === "table");
+    cjsTableReplacement7.set(sf, verdict);
+  }
+  return verdict;
+}
+
 function pureCjsExport7(program: ts.Program, stmt: ts.Statement): boolean {
   const cjs = cjsExportAssignmentOf(stmt);
   if (cjs === null) return false;
@@ -3387,7 +3405,7 @@ function pureCjsExport7(program: ts.Program, stmt: ts.Statement): boolean {
     if (!ts.isPropertyAccessExpression(left) || left.questionDotToken) return false;
     // A replacement export can have setters or non-writable function
     // properties. Only the wrapper's original object gets this exception.
-    if (sf.statements.nodes.some((s) => cjsExportAssignmentOf(s)?.kind === "table")) return false;
+    if (fileReplacesCjsExports7(sf)) return false;
     if (left.name.text === "__proto__" || left.name.text === "__esModule") return false;
     let receiver = left.expression;
     if (isModuleExportsAccess(receiver)) {
