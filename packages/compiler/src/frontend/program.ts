@@ -3548,62 +3548,213 @@ export function bindingEarlyUse7(
     if (sym) bindings.set(sym, id.text);
   }
   if (bindings.size === 0) return null;
+  // The scan the original loop below performed is a fact of the file, not
+  // of the declaration being checked: which symbol each statement's
+  // subtree references, and what a hoisted body reaches transitively, do
+  // not depend on k. Yet bindingEarlyUse7 runs once per top-level
+  // declaration and scanned every preceding statement each time — in
+  // bundled mega-modules thousands of declarations squared the file's AST
+  // into millions of re-walks, each paying one symbol query per
+  // identifier. The per-file scan walks the file once, closes the hoisted
+  // reachability over itself, and answers every declaration query from
+  // the same tables: hit detection is unchanged, only computed once.
+  const scan7 = earlyUseFileScan7(program, sf);
+  // Direct references dominate the original precedence: every preceding
+  // statement is scanned before any hoisted body expansion runs. Among
+  // them the first hit is the earliest statement, then preorder.
+  let directName: string | null = null;
+  let directPos = -1;
+  let directRank = -1;
+  for (const [sym, name] of bindings) {
+    const d = scan7.direct.get(sym);
+    if (d !== undefined && d.pos < k && (directPos === -1 || d.pos < directPos || (d.pos === directPos && d.rank < directRank))) {
+      directPos = d.pos;
+      directRank = d.rank;
+      directName = name;
+    }
+  }
+  if (directName !== null) return directName;
+  // Same-statement earlier declarators run before this one. They are few
+  // per statement, so scan them directly rather than tabulating them per
+  // declarator position — hoisted expansion reuses the per-file closure.
+  if (precedingDecls.length > 0) {
+    const hit = scan7.scanRootsForHit(program, precedingDecls, bindings);
+    if (hit !== null) return hit;
+  }
+  // Hoisted reachability: a binding is hit when any reference to it
+  // becomes reachable at a position before k, directly or transitively
+  // through hoisted bodies. When several bindings hit this way the
+  // original answer depended on worklist order; the earliest reachable
+  // position (then name, for determinism) answers instead — hit detection
+  // is identical either way.
+  let hoistedName: string | null = null;
+  let hoistedPos = -1;
+  for (const [sym, name] of bindings) {
+    const pos = scan7.reachPos.get(sym);
+    if (pos !== undefined && pos < k) {
+      if (hoistedPos === -1 || pos < hoistedPos || (pos === hoistedPos && hoistedName !== null && name < hoistedName)) {
+        hoistedPos = pos;
+        hoistedName = name;
+      }
+    }
+  }
+  return hoistedName;
+}
+
+interface EarlyUseFileScan7 {
+  /** Symbol → earliest direct reference as (statement index, preorder
+   * rank within that statement), over every top-level statement except
+   * function declarations — the exact root set of the original scan. */
+  direct: Map<ts.Symbol, { pos: number; rank: number }>;
+  /** Symbol → earliest statement index at which a reference to it can
+   * execute, directly or through transitive hoisted-body expansion. */
+  reachPos: Map<ts.Symbol, number>;
+  /** Hoisted symbol → symbols its subtree references (one level). */
+  hoistedRefs: Map<ts.Symbol, readonly ts.Symbol[]>;
+  /** Hoisted symbol → the transitive closure of references its body
+   * reaches through other hoisted declarations, memoized per file. */
+  closureOf(sym: ts.Symbol): ReadonlySet<ts.Symbol>;
+  /** Exact original scan over a small list of explicit roots (the
+   * same-statement preceding declarators), including hoisted expansion. */
+  scanRootsForHit(
+    program: ts.Program,
+    roots: readonly ts.Node[],
+    bindings: ReadonlyMap<ts.Symbol, string>,
+  ): string | null;
+}
+
+const earlyUseFileScans7 = new WeakMap<ts.SourceFile, { program: ts.Program; scan: EarlyUseFileScan7 }>();
+
+function earlyUseFileScan7(program: ts.Program, sf: ts.SourceFile): EarlyUseFileScan7 {
+  const cached = earlyUseFileScans7.get(sf);
+  if (cached !== undefined && cached.program === program) return cached.scan;
+  const checker = program.getTypeChecker();
   const stmts = sf.statements.nodes;
   const hoisted = new Map<ts.Symbol, ts.Statement>();
+  const hoistedSyms = new Map<ts.Statement, ts.Symbol>();
   for (const s of stmts) {
     if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s)) && s.name) {
       const sym = checker.getSymbolAtLocation(s.name);
-      if (sym) hoisted.set(sym, s);
+      if (sym) {
+        hoisted.set(sym, s);
+        hoistedSyms.set(s, sym);
+      }
     }
   }
-  let hit: string | null = null;
-  const scanned = new Set<ts.Statement>();
-  const work: ts.Statement[] = [];
-  const scan = (root: ts.Node): void => {
-    // Iterative walk (walkPreorder): a statement's subtree can be
-    // pathologically deep (the binderBinaryExpressionStress chains), and
-    // this scan must survive it so the nesting fence can answer later.
-    ts.walkPreorder(root, (n) => {
+  // One symbol-only batch for the whole file, then every per-identifier
+  // query below is a memo hit instead of an IPC round trip per node.
+  checker.prefetchSymbolRoots([...stmts]);
+  const symOf = (n: ts.Identifier): ts.Symbol | undefined =>
+    ts.isShorthandPropertyAssignment(n.parent)
+      ? checker.getShorthandAssignmentValueSymbol(n.parent)
+      : checker.getSymbolAtLocation(n);
+  const direct = new Map<ts.Symbol, { pos: number; rank: number }>();
+  const hoistedRefs = new Map<ts.Symbol, readonly ts.Symbol[]>();
+  for (let j = 0; j < stmts.length; j++) {
+    const s = stmts[j]!;
+    const refs: ts.Symbol[] = [];
+    ts.walkPreorder(s, (n) => {
       if (ts.isIdentifier(n)) {
-        const sym = ts.isShorthandPropertyAssignment(n.parent)
-          ? checker.getShorthandAssignmentValueSymbol(n.parent)
-          : checker.getSymbolAtLocation(n);
-        if (sym) {
-          const name = bindings.get(sym);
-          if (name !== undefined) {
-            hit = name;
-            return "stop";
-          }
-          const target = hoisted.get(sym);
-          if (target && !scanned.has(target)) {
-            scanned.add(target);
-            work.push(target);
-          }
-        }
+        const sym = symOf(n);
+        if (sym) refs.push(sym);
       }
       return undefined;
     });
+    // Function declarations execute nothing at their position: their
+    // references count only when the function is named elsewhere. Class
+    // declarations DO run (heritage, static blocks) at their position —
+    // the original scans them as roots — and expand when named as well.
+    const hoistedSym = hoistedSyms.get(s);
+    if (hoistedSym !== undefined) hoistedRefs.set(hoistedSym, refs);
+    if (!ts.isFunctionDeclaration(s)) {
+      for (let rank = 0; rank < refs.length; rank++) {
+        const sym = refs[rank]!;
+        const prev = direct.get(sym);
+        if (prev === undefined || j < prev.pos) direct.set(sym, { pos: j, rank });
+      }
+    }
+  }
+  // Transitive hoisted reachability as a least fixpoint: a cyclic chain
+  // (A references B, B references A) must still yield every reference of
+  // every member — a one-shot recursion with a cycle guard would drop
+  // exactly those. Hoisted declarations are few per file, so iterate.
+  const closureSets = new Map<ts.Symbol, Set<ts.Symbol>>();
+  for (const [h, refs] of hoistedRefs) closureSets.set(h, new Set(refs));
+  let widening = true;
+  while (widening) {
+    widening = false;
+    for (const [h, refs] of hoistedRefs) {
+      const cur = closureSets.get(h)!;
+      for (const r of refs) {
+        const target = hoisted.has(r) ? closureSets.get(r) : undefined;
+        if (target !== undefined) {
+          for (const t of target) {
+            if (!cur.has(t)) {
+              cur.add(t);
+              widening = true;
+            }
+          }
+        }
+      }
+    }
+  }
+  const closureOf = (sym: ts.Symbol): ReadonlySet<ts.Symbol> =>
+    closureSets.get(sym) ?? new Set<ts.Symbol>();
+  const reachPos = new Map<ts.Symbol, number>();
+  for (const [sym, d] of direct) {
+    const prev = reachPos.get(sym);
+    if (prev === undefined || d.pos < prev) reachPos.set(sym, d.pos);
+  }
+  for (const [hsym] of hoisted) {
+    // A hoisted body's contents become reachable where the body itself is
+    // first referenced directly; an unreferenced hoisted declaration runs
+    // nothing for this analysis.
+    const hp = direct.get(hsym)?.pos;
+    if (hp === undefined) continue;
+    for (const sym of closureOf(hsym)) {
+      const prev = reachPos.get(sym);
+      if (prev === undefined || hp < prev) reachPos.set(sym, hp);
+    }
+  }
+  const scanRootsForHit = (
+    prog: ts.Program,
+    roots: readonly ts.Node[],
+    bindings: ReadonlyMap<ts.Symbol, string>,
+  ): string | null => {
+    const chk = prog.getTypeChecker();
+    chk.prefetchSymbolRoots([...roots]);
+    const pendingHoisted = new Set<ts.Symbol>();
+    for (const root of roots) {
+      let hit: string | null = null;
+      ts.walkPreorder(root, (n) => {
+        if (ts.isIdentifier(n)) {
+          const sym = ts.isShorthandPropertyAssignment(n.parent)
+            ? chk.getShorthandAssignmentValueSymbol(n.parent)
+            : chk.getSymbolAtLocation(n);
+          if (sym) {
+            const name = bindings.get(sym);
+            if (name !== undefined) {
+              hit = name;
+              return "stop";
+            }
+            if (hoisted.has(sym)) pendingHoisted.add(sym);
+          }
+        }
+        return undefined;
+      });
+      if (hit !== null) return hit;
+    }
+    for (const hsym of pendingHoisted) {
+      for (const sym of closureOf(hsym)) {
+        const name = bindings.get(sym);
+        if (name !== undefined) return name;
+      }
+    }
+    return null;
   };
-  // These are the exact roots the TDZ analysis scans eagerly. Their files
-  // are phase-managed already, so warm their deferred identifiers as one
-  // symbol-only batch instead of paying one IPC query per occurrence.
-  const roots = [
-    ...stmts.slice(0, k).filter((stmt) => !ts.isFunctionDeclaration(stmt)),
-    ...precedingDecls,
-  ];
-  checker.prefetchSymbolRoots(roots);
-  for (const root of roots) {
-    if (hit !== null) break;
-    scan(root);
-  }
-  while (hit === null && work.length > 0) {
-    // A scanned reference can make a hoisted declaration's body reachable
-    // to this analysis. Batch every currently discovered root before
-    // retaining the historical LIFO traversal order.
-    checker.prefetchSymbolRoots(work);
-    scan(work.pop()!);
-  }
-  return hit;
+  const scan: EarlyUseFileScan7 = { direct, reachPos, hoistedRefs, closureOf, scanRootsForHit };
+  earlyUseFileScans7.set(sf, { program, scan });
+  return scan;
 }
 
 /** The first reference to a top-level require declaration's bindings that
@@ -5039,7 +5190,23 @@ function insideFunctionLike7(node: ts.Node): boolean {
  * Runtime classification remains Node's own narrower question: value-level
  * import/export forms, import.meta, top-level await/for-await, or a top-level
  * lexical declaration that would redeclare a CommonJS wrapper binding. */
+/** The marker scan is a pure syntactic fact of the immutable source file
+ * — no checker query feeds it — yet isStrictCode reaches it once per
+ * function body through isNodeEsmFile7 callers that carry no program, so
+ * the program-scoped memo there never engages: in a bundled mega-module
+ * thousands of function bodies each re-walk the file's whole AST, the
+ * dominant compile-time cost of the shape (~45% of frontend samples).
+ * Memoized per file, which every caller benefits from regardless of the
+ * program they carry. */
+const nodeEsmSyntaxMarkers7 = new WeakMap<ts.SourceFile, ts.Node | null>();
 function nodeEsmSyntaxMarker7(sf: ts.SourceFile): ts.Node | null {
+  const cachedMarker = nodeEsmSyntaxMarkers7.get(sf);
+  if (cachedMarker !== undefined) return cachedMarker;
+  const marker = nodeEsmSyntaxMarkerScan7(sf);
+  nodeEsmSyntaxMarkers7.set(sf, marker);
+  return marker;
+}
+function nodeEsmSyntaxMarkerScan7(sf: ts.SourceFile): ts.Node | null {
   for (const stmt of sf.statements.nodes) {
     if (ts.isImportDeclaration(stmt) && !erasedTypeOnlyImport(stmt)) return stmt;
     if (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly) {
