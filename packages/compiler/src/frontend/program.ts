@@ -3604,7 +3604,11 @@ export function bindingEarlyUse7(
   let directRank = -1;
   for (const [sym, name] of bindings) {
     const d = scan7.direct.get(sym);
-    if (d !== undefined && d.pos < k && (directPos === -1 || d.pos < directPos || (d.pos === directPos && d.rank < directRank))) {
+    if (
+      d !== undefined &&
+      d.pos < k &&
+      (directPos === -1 || d.pos < directPos || (d.pos === directPos && d.rank < directRank))
+    ) {
       directPos = d.pos;
       directRank = d.rank;
       directName = name;
@@ -3629,7 +3633,11 @@ export function bindingEarlyUse7(
   for (const [sym, name] of bindings) {
     const pos = scan7.reachPos.get(sym);
     if (pos !== undefined && pos < k) {
-      if (hoistedPos === -1 || pos < hoistedPos || (pos === hoistedPos && hoistedName !== null && name < hoistedName)) {
+      if (
+        hoistedPos === -1 ||
+        pos < hoistedPos ||
+        (pos === hoistedPos && hoistedName !== null && name < hoistedName)
+      ) {
         hoistedPos = pos;
         hoistedName = name;
       }
@@ -3660,7 +3668,10 @@ interface EarlyUseFileScan7 {
   ): string | null;
 }
 
-const earlyUseFileScans7 = new WeakMap<ts.SourceFile, { program: ts.Program; scan: EarlyUseFileScan7 }>();
+const earlyUseFileScans7 = new WeakMap<
+  ts.SourceFile,
+  { program: ts.Program; scan: EarlyUseFileScan7 }
+>();
 
 function earlyUseFileScan7(program: ts.Program, sf: ts.SourceFile): EarlyUseFileScan7 {
   const cached = earlyUseFileScans7.get(sf);
