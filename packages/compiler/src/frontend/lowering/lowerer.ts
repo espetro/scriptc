@@ -15698,6 +15698,7 @@ export class Lowerer {
         const initName = this.initNameOf.get(fp.sf)!;
         functions.push(
           this.withClosureRoot(initName, () => this.lowerFileInit(fp.sf, fp.topStmts, initName)),
+          ...this.initChunks.splice(0),
         );
       }
       functions.push(this.buildMain());
@@ -16975,6 +16976,7 @@ export class Lowerer {
             ),
           ),
         ),
+        ...this.initChunks.splice(0),
       );
     });
     this.emitPhase("root-wave", rootWaveStarted);
@@ -23452,6 +23454,10 @@ export class Lowerer {
    * members ride fp.classDecls; expressions register only when their
    * containing statement lowers). */
   readonly exprClasses: ClassInfo[] = [];
+  /** Chunk functions a large module initializer split off its statement
+   * region (chunkModuleInitBody, lower-modules.ts): drained into the
+   * function list right after each file's initializer lowers. */
+  readonly initChunks: IrFunction[] = [];
   readonly exprClassInfoByName = new Map<string, ClassInfo>();
   /** Class expressions whose collection is IN FLIGHT — the reentrancy
    * guard for heritage-demanded collection (lowerClassExpressionInfo). */
