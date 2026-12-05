@@ -3397,6 +3397,17 @@ function fileReplacesCjsExports7(sf: ts.SourceFile): boolean {
   return verdict;
 }
 
+/** cjsExportAssignmentOf is a pure syntactic classification of an immutable
+ * AST node, yet bindingEarlyUse7 reaches it once per (declaration x
+ * preceding-statement) pair — in bundled mega-modules thousands of
+ * statements square into millions of AST re-walks, the dominant compile-time
+ * cost of the shape. Memoized per node. */
+const cjsExportMemo7 = new WeakMap<ts.Statement, ReturnType<typeof cjsExportAssignmentOfImpl>>();
+export function cjsExportAssignmentOf(stmt: ts.Statement) {
+  if (!cjsExportMemo7.has(stmt)) cjsExportMemo7.set(stmt, cjsExportAssignmentOfImpl(stmt));
+  return cjsExportMemo7.get(stmt)!;
+}
+
 function pureCjsExport7(program: ts.Program, stmt: ts.Statement): boolean {
   const cjs = cjsExportAssignmentOf(stmt);
   if (cjs === null) return false;
@@ -11303,7 +11314,7 @@ export function isModuleExportsAccess(expr: ts.Expression): expr is ts.PropertyA
  *   - member: `exports.f = <expr>` / `module.exports.f = <expr>`.
  * Null for everything else. Callers gate on top-level position in a JS
  * module file — these forms anywhere else keep their generic fences. */
-export function cjsExportAssignmentOf(stmt: ts.Statement):
+function cjsExportAssignmentOfImpl(stmt: ts.Statement):
   | {
       kind: "table";
       obj: ts.ObjectLiteralExpression | null;
