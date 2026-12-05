@@ -3408,6 +3408,43 @@ export function cjsExportAssignmentOf(stmt: ts.Statement) {
   return cjsExportMemo7.get(stmt)!;
 }
 
+/** Positional facts of a file's export-assignment statements, scanned once
+ * per file: each statement's index, the last `module.exports =` table
+ * replacement position, and the first non-member assignment position.
+ * cjsExportDiscardReason and wholeExportReplacedBefore otherwise re-scan
+ * the file's statement list per export statement — the scan itself is
+ * quadratic in bundled mega-modules even when every classification inside
+ * it is a memo hit. */
+interface CjsExportPositions7 {
+  posOf: Map<ts.Statement, number>;
+  lastTable: number;
+  firstNonMember: number;
+}
+const cjsExportPositionsMemo7 = new WeakMap<ts.SourceFile, CjsExportPositions7>();
+export function cjsExportPositions7(sf: ts.SourceFile): CjsExportPositions7 {
+  let scan = cjsExportPositionsMemo7.get(sf);
+  if (scan === undefined) {
+    const posOf = new Map<ts.Statement, number>();
+    let lastTable = -1;
+    let firstNonMember = -1;
+    const stmts = sf.statements.nodes;
+    for (let i = 0; i < stmts.length; i++) {
+      const s = stmts[i]!;
+      posOf.set(s, i);
+      const cjs = cjsExportAssignmentOf(s);
+      if (cjs !== null) {
+        if (cjs.kind === "table") lastTable = i;
+        // mirror of wholeExportReplacedBefore: any assignment that is
+        // not a plain member write replaces the export table.
+        if (cjs.kind !== "member" && firstNonMember < 0) firstNonMember = i;
+      }
+    }
+    scan = { posOf, lastTable, firstNonMember };
+    cjsExportPositionsMemo7.set(sf, scan);
+  }
+  return scan;
+}
+
 function pureCjsExport7(program: ts.Program, stmt: ts.Statement): boolean {
   const cjs = cjsExportAssignmentOf(stmt);
   if (cjs === null) return false;
@@ -11785,13 +11822,10 @@ export function cjsExportDiscardReason(stmt: ts.Statement): string | null {
   if (!ts.isSourceFile(sf)) return null;
   const mine = cjsExportAssignmentOf(stmt);
   if (!mine) return null;
-  const stmts = sf.statements.nodes;
-  let lastTable = -1;
-  for (let i = 0; i < stmts.length; i++) {
-    if (cjsExportAssignmentOf(stmts[i]!)?.kind === "table") lastTable = i;
-  }
+  const positions = cjsExportPositions7(sf);
+  const lastTable = positions.lastTable;
   if (lastTable < 0) return null;
-  const myIdx = stmts.indexOf(stmt as never);
+  const myIdx = positions.posOf.get(stmt) ?? -1;
   if (mine.kind === "table") {
     return myIdx < lastTable
       ? "multiple 'module.exports =' assignments (Node keeps only the last one — this table is discarded)"
@@ -11801,7 +11835,7 @@ export function cjsExportDiscardReason(stmt: ts.Statement): string | null {
     return "export members attached before a 'module.exports =' assignment (Node replaces the export object — importers never see this member; attach it to module.exports AFTER the table)";
   }
   const left = mine.expr.left as ts.PropertyAccessExpression;
-  const last = cjsExportAssignmentOf(stmts[lastTable]!);
+  const last = cjsExportAssignmentOf(sf.statements.nodes[lastTable]!);
   if (last?.kind === "table" && last.rebindsExports === true) return null;
   return ts.isIdentifier(left.expression) && left.expression.text === "exports"
     ? "'exports.f =' after a 'module.exports =' assignment ('exports' still references the replaced object — Node discards this member; write module.exports.f instead)"
