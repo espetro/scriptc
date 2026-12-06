@@ -1250,7 +1250,7 @@ export function refuseUncheckedCycleReads(
   lowerer: Lowerer,
   classes: readonly {
     baseValueGlobal?: string;
-    symbolFields?: readonly ({ globalId: string } | { wellKnown: string })[];
+    symbolFields?: readonly ({ globalId: string } | { wellKnown: string } | { registry: string })[];
   }[],
 ): void {
   if (lowerer.cycleInitFlags.size === 0) return;
