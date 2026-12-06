@@ -566,6 +566,92 @@ function widenedConcatElement(
   return changed ? widened : elem;
 }
 
+/** The spread-source conversion cascade for `a.push(...src)` /
+ * `a.unshift(...src)` and the identical `a.push.apply(a, src)` apply form:
+ * convert the lowered source into the receiver's own array type (Set drain,
+ * identity-preserving widening, fresh-element width copy, or the checked
+ * iterator walk for dynamic sources), fencing when no conversion applies. */
+export function lowerSpreadPushSource(
+  lowerer: Lowerer,
+  name: "push" | "unshift",
+  srcNode: ts.Expression,
+  errorNode: ts.Node,
+  receiverIr: IrType,
+  elem: IrType,
+  loc: SrcLoc,
+): IrExpr {
+  let src = lowerer.lowerExpr(srcNode);
+  // `a.push(...someSet)` / `a.unshift(...someSet)`: a compatible Set drains first
+  // (setIntrinsic toArray — insertion order), then appends.
+  if (src.type.kind === "set" && identityPreservingWidening(lowerer, src.type.elem, elem)) {
+    src = {
+      kind: "setIntrinsic",
+      method: "toArray",
+      receiver: src,
+      args: [],
+      type: arrayOf(src.type.elem),
+      loc,
+    };
+  }
+  if (
+    src.type.kind === "array" &&
+    !typeEquals(src.type, receiverIr) &&
+    identityPreservingWidening(lowerer, src.type.elem, elem)
+  ) {
+    const items = widenArraySpread(lowerer, src, elem, loc);
+    return items;
+  }
+  if (!typeEquals(src.type, receiverIr)) {
+    // Fresh elements (an array literal) convert into the element layout.
+    src = liftedFreshSpread(lowerer, srcNode, src, receiverIr, loc) ?? src;
+  }
+  // A same-family source whose element is COPIED into the receiver's
+  // slot (a record width lift — `{kind,index,error}` into
+  // `{kind,index,error,requested?: number}`): the interned width helper
+  // rebuilds the array element by element, exactly the array-literal
+  // spread rule. Only sources this evaluation FRESHLY built qualify: a
+  // named array spread repeatedly inserts the same elements, and copies
+  // would break JavaScript identity (fresh-spread-repeated).
+  if (
+    src.type.kind === "array" &&
+    !typeEquals(src.type, receiverIr) &&
+    freshElementSpreadSource(lowerer, srcNode)
+  ) {
+    const widened = lowerer.widthCoerce(src, receiverIr);
+    if (widened !== null) return widened;
+  }
+  // A source the checker typed WIDER than the iterable it holds at run
+  // time (an untyped value, a `T | undefined` local): Node iterates
+  // whatever the value is and throws the not-iterable TypeError for
+  // null/undefined. Drain through the checked iterator walk and
+  // validate each element into the receiver's slot.
+  if (
+    !typeEquals(src.type, receiverIr) &&
+    (src.type.kind === "dyn" || widenedIterableType(lowerer, src.type)) &&
+    canDynCheckTo(
+      receiverIr,
+      (id) => lowerer.shapes.get(id),
+      (id) => lowerer.unions.get(id),
+    )
+  ) {
+    const dynSrc = lowerer.coerceInto(srcNode, src, DYN);
+    src = lowerer.coerceInto(
+      srcNode,
+      checkedIteratorPack(lowerer, dynSrc, notIterableSpelling(srcNode), loc),
+      receiverIr,
+    );
+  }
+  if (!typeEquals(src.type, receiverIr)) {
+    lowerer.unsupported(
+      "SC1090",
+      errorNode,
+      `${name === "push" ? "pushing" : "unshifting"} a spread of '${lowerer.fmt(src.type)}' onto a '${lowerer.fmt(receiverIr)}' array (only a same-element-type array spreads)`,
+    );
+  }
+
+  return src;
+}
+
 export function lowerArrayMethodCall(
   lowerer: Lowerer,
   call: ts.CallExpression,
@@ -1132,90 +1218,7 @@ export function lowerArrayMethodCall(
         ? call.arguments.nodes[0]!
         : null;
     if ((name === "push" || name === "unshift") && spreadArg && ts.isSpreadElement(spreadArg)) {
-      let src = lowerer.lowerExpr(spreadArg.expression);
-      // `a.push(...someSet)` / `a.unshift(...someSet)`: a compatible Set drains first
-      // (setIntrinsic toArray — insertion order), then appends.
-      if (src.type.kind === "set" && identityPreservingWidening(lowerer, src.type.elem, elem)) {
-        src = {
-          kind: "setIntrinsic",
-          method: "toArray",
-          receiver: src,
-          args: [],
-          type: arrayOf(src.type.elem),
-          loc,
-        };
-      }
-      if (
-        src.type.kind === "array" &&
-        !typeEquals(src.type, receiverIr) &&
-        identityPreservingWidening(lowerer, src.type.elem, elem)
-      ) {
-        const items = widenArraySpread(lowerer, src, elem, loc);
-        return {
-          kind: "arrIntrinsic",
-          method: name === "push" ? "pushSpread" : "unshiftSpread",
-          receiver,
-          args: [items],
-          type: F64,
-          loc,
-        };
-      }
-      if (!typeEquals(src.type, receiverIr)) {
-        // Fresh elements (an array literal) convert into the element layout.
-        src = liftedFreshSpread(lowerer, spreadArg.expression, src, receiverIr, loc) ?? src;
-      }
-      // A same-family source whose element is COPIED into the receiver's
-      // slot (a record width lift — `{kind,index,error}` into
-      // `{kind,index,error,requested?: number}`): the interned width helper
-      // rebuilds the array element by element, exactly the array-literal
-      // spread rule. Only sources this evaluation FRESHLY built qualify: a
-      // named array spread repeatedly inserts the same elements, and copies
-      // would break JavaScript identity (fresh-spread-repeated).
-      if (
-        src.type.kind === "array" &&
-        !typeEquals(src.type, receiverIr) &&
-        freshElementSpreadSource(lowerer, spreadArg.expression)
-      ) {
-        const widened = lowerer.widthCoerce(src, receiverIr);
-        if (widened !== null) {
-          return {
-            kind: "arrIntrinsic",
-            method: name === "push" ? "pushSpread" : "unshiftSpread",
-            receiver,
-            args: [widened],
-            type: F64,
-            loc,
-          };
-        }
-      }
-      // A source the checker typed WIDER than the iterable it holds at run
-      // time (an untyped value, a `T | undefined` local): Node iterates
-      // whatever the value is and throws the not-iterable TypeError for
-      // null/undefined. Drain through the checked iterator walk and
-      // validate each element into the receiver's slot.
-      if (
-        !typeEquals(src.type, receiverIr) &&
-        (src.type.kind === "dyn" || widenedIterableType(lowerer, src.type)) &&
-        canDynCheckTo(
-          receiverIr,
-          (id) => lowerer.shapes.get(id),
-          (id) => lowerer.unions.get(id),
-        )
-      ) {
-        const dynSrc = lowerer.coerceInto(spreadArg.expression, src, DYN);
-        src = lowerer.coerceInto(
-          spreadArg.expression,
-          checkedIteratorPack(lowerer, dynSrc, notIterableSpelling(spreadArg.expression), loc),
-          receiverIr,
-        );
-      }
-      if (!typeEquals(src.type, receiverIr)) {
-        lowerer.unsupported(
-          "SC1090",
-          spreadArg,
-          `${name === "push" ? "pushing" : "unshifting"} a spread of '${lowerer.fmt(src.type)}' onto a '${lowerer.fmt(receiverIr)}' array (only a same-element-type array spreads)`,
-        );
-      }
+      const src = lowerSpreadPushSource(lowerer, name, spreadArg.expression, spreadArg, receiverIr, elem, loc);
       return {
         kind: "arrIntrinsic",
         method: name === "push" ? "pushSpread" : "unshiftSpread",

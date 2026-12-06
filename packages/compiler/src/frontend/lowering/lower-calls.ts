@@ -203,7 +203,7 @@ import {
   lowerObjectIterOverIndexShape,
   objectIterOverIndexShape,
 } from "./containers/indexed-objects.js";
-import { lowerTupleReadMethodCall } from "./containers/array-methods.js";
+import { lowerSpreadPushSource, lowerTupleReadMethodCall } from "./containers/array-methods.js";
 import { tryFuseIndexRead } from "./array-values.js";
 import { builtinGlobalValue, isPrimitivePrototypeRead } from "./expressions/property-access.js";
 import { globalObjectWrites } from "./global-object-writes.js";
@@ -14580,6 +14580,92 @@ function lowerObjLitGenericMethodCall(
           type: DYN,
           loc,
         };
+      }
+      // `arr.push.apply(arr, src)` is the spread push `arr.push(...src)`
+      // exactly (Array.prototype.push is generic — the this value receives
+      // the elements regardless of which array's own push was referenced):
+      // the transpiled object-spread helpers every bundler emits append
+      // symbol keys this way. Lower the apply as that spread push.
+      if (
+        name === "apply" &&
+        ts.isPropertyAccessExpression(access.expression) &&
+        access.expression.name.text === "push" &&
+        call.arguments.nodes.length === 2 &&
+        !call.arguments.nodes.some(ts.isSpreadElement)
+      ) {
+        const loc = locOf(call);
+        const thisArg = lowerer.lowerExpr(call.arguments.nodes[0]!);
+        const receiver = thisArg;
+        if (receiver.type.kind === "array") {
+          const src = lowerSpreadPushSource(
+            lowerer,
+            "push",
+            call.arguments.nodes[1]!,
+            call,
+            receiver.type,
+            receiver.type.elem,
+            loc,
+          );
+          return {
+            kind: "arrIntrinsic",
+            method: "pushSpread",
+            receiver,
+            args: [src],
+            type: F64,
+            loc,
+          };
+        }
+        // A dynamic receiver (the transpiled-helper case — the array is a
+        // plain JavaScript array either way): exactly what the direct
+        // spread push `arr.push(...src)` lowers to for dynamic receivers —
+        // a dynamic call of the array's own push with the source spread,
+        // so the mutation reaches the real array.
+        if (receiver.type.kind === "dyn") {
+          const spreadNode = call.arguments.nodes[1]!;
+          const what = ts.getTextOfNode(spreadNode);
+          const spreadValue = lowerer.lowerExpr(spreadNode);
+          if (spreadValue.type.kind === "dyn" || canConvertToDyn(spreadValue.type, (id) => lowerer.shapes.get(id), (id) => lowerer.unions.get(id))) {
+            const local = lowerer.declareHiddenLocal("%applyPushReceiver", DYN);
+            const recvRef = varRef(local.id, DYN, loc);
+            const callee: IrExpr = {
+              kind: "dynKeyGet",
+              value: recvRef,
+              key: { kind: "strLit", value: "push", type: STRING, loc },
+              type: DYN,
+              loc,
+            };
+            return {
+              kind: "seqExpr",
+              stmts: [
+                { kind: "varDecl", localId: local.id, init: receiver, loc },
+                {
+                  kind: "exprStmt",
+                  expr: { kind: "libCall", fn: "dyn.arrayPrototype", args: [], type: DYN, loc },
+                  loc,
+                },
+              ],
+              result: {
+                kind: "dynCall",
+                callee,
+                calleeName: ts.getTextOfNode(access.expression),
+                receiver: recvRef,
+                args: [
+                  checkedIterableSpread(
+                    lowerer,
+                    lowerer.coerceInto(spreadNode, spreadValue, DYN),
+                    what,
+                    loc,
+                  ),
+                ],
+                spreads: [{ arg: 0, what }],
+                type: DYN,
+                loc,
+              },
+              type: DYN,
+              loc,
+            };
+          }
+        }
       }
       lowerer.unsupported(
         "SC1090",
