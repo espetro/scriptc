@@ -6893,6 +6893,12 @@ export class Lowerer {
     // What the class-identity helpers were last built as: rebuilt from the
     // class graph whenever an entry is missing.
     "classIdentityBuilt",
+    // Output plumbing, not state: chunk functions a large module
+    // initializer split off (lower-modules.ts) are drained into the
+    // function list at the lowering call site in the same breath, so the
+    // buffer is always empty when a unit ends. The chunks themselves ride
+    // the function list exactly like the initializer they belong to.
+    "initChunks",
     // settings
     "frontendServices",
     "nodeIslands",
