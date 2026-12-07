@@ -746,8 +746,7 @@ export function paramShape(lowerer: Lowerer, param: ts.ParameterDeclaration): Pa
     // checked-dynamic storage the widened-binding registration below keeps
     // the reads honest. In a file TypeScript checks, documented scalar
     // types are enforced like TypeScript annotations.
-    if (type.kind === "func")
-      type = lowerer.promoteRuntimeOptionalParameter(param.name, type);
+    if (type.kind === "func") type = lowerer.promoteRuntimeOptionalParameter(param.name, type);
     // Where the slot degrades to checked-dynamic storage (a virtual
     // method's dyn family slot), the documented type stops describing
     // what the binding holds: undefined reaches it whatever the checker
