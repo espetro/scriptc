@@ -14624,7 +14624,14 @@ function lowerObjLitGenericMethodCall(
           const spreadNode = call.arguments.nodes[1]!;
           const what = ts.getTextOfNode(spreadNode);
           const spreadValue = lowerer.lowerExpr(spreadNode);
-          if (spreadValue.type.kind === "dyn" || canConvertToDyn(spreadValue.type, (id) => lowerer.shapes.get(id), (id) => lowerer.unions.get(id))) {
+          if (
+            spreadValue.type.kind === "dyn" ||
+            canConvertToDyn(
+              spreadValue.type,
+              (id) => lowerer.shapes.get(id),
+              (id) => lowerer.unions.get(id),
+            )
+          ) {
             const local = lowerer.declareHiddenLocal("%applyPushReceiver", DYN);
             const recvRef = varRef(local.id, DYN, loc);
             const callee: IrExpr = {

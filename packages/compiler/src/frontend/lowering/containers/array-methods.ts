@@ -1218,7 +1218,15 @@ export function lowerArrayMethodCall(
         ? call.arguments.nodes[0]!
         : null;
     if ((name === "push" || name === "unshift") && spreadArg && ts.isSpreadElement(spreadArg)) {
-      const src = lowerSpreadPushSource(lowerer, name, spreadArg.expression, spreadArg, receiverIr, elem, loc);
+      const src = lowerSpreadPushSource(
+        lowerer,
+        name,
+        spreadArg.expression,
+        spreadArg,
+        receiverIr,
+        elem,
+        loc,
+      );
       return {
         kind: "arrIntrinsic",
         method: name === "push" ? "pushSpread" : "unshiftSpread",
