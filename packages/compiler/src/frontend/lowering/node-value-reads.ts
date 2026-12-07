@@ -32,6 +32,7 @@ import {
   processFunctionMemberValue,
   processHasIpc,
 } from "./builtins/process.js";
+import { envSnapshotHelper, envValueType } from "./builtins/environment.js";
 import { perfNodeTimingValue, performanceTimeOrigin } from "./builtins/performance.js";
 import { NODE_GLOBALS_WITHOUT_NATIVE } from "./host-globals.js";
 import { hostGlobalValue } from "./host-global-values.js";
@@ -406,8 +407,18 @@ function exactObjectMember(
   // read is undefined in every process a compiled binary can be.
   if (member === "type") return dynUndefinedExpr(loc);
   if (member === "sourceMapsEnabled") return boolLit(false, loc);
-  // `env` is a snapshot typed by its binding and has none here.
-  return member === "env" ? null : processDataMemberValue(lowerer, member, node, loc);
+  if (member === "env") {
+    // No binding types the read here, so snapshot into the canonical
+    // environment record — the pure index-signature shape whose value slot
+    // is the `string | undefined` union — which the getter's dyn wrapper
+    // boxes for the held object's member.
+    const shapeId = lowerer.shapes.intern([], false, envValueType(lowerer));
+    const mapped: IrExpr["type"] = { kind: "record", shapeId };
+    const helper = envSnapshotHelper(lowerer, shapeId, loc);
+    if (helper !== null) return { kind: "call", callee: helper, args: [], type: mapped, loc };
+    return null;
+  }
+  return processDataMemberValue(lowerer, member, node, loc);
 }
 
 /** The value of the member `bi` of a builtin module. `esmNamed` is a named
