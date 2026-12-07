@@ -7098,6 +7098,15 @@ export class Lowerer {
     // What the class-identity helpers were last built as: rebuilt from the
     // class graph whenever an entry is missing.
     "classIdentityBuilt",
+    // The init-chunk buffer is output plumbing drained into the function
+    // list at the lowering call site, not state a unit's journal carries;
+    // the buffer is always empty when a unit ends. The chunks themselves
+    // ride the function list exactly like the initializer they belong to.
+    "initChunks",
+    // The exactly-initialized cycle vars recorded so far: the set only
+    // grows as the program's modules lower, and a replay of a unit records
+    // its own cycles again (cycle-initialization.ts).
+    "exactCycleVarGlobals",
     // settings
     "frontendServices",
     "nodeIslands",
