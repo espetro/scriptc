@@ -13,7 +13,11 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#ifdef __wasip3__
+#include "scr_wasi_p3_signal_shim.h"
+#else
 #include <signal.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

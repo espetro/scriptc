@@ -30,7 +30,11 @@ static void scr_process_mask_init(void);
 #include <fcntl.h>
 #include <limits.h>
 #include <math.h>
+#ifdef __wasip3__
+#include "scr_wasi_p3_signal_shim.h"
+#else
 #include <signal.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -141,8 +145,13 @@ static WCHAR *scr_win_wide_utf8(const char *text, size_t length) {
 #else /* !_WIN32 */
 
 #include <arpa/inet.h>
+#ifndef __wasip3__
+/* wasip3's sysroot ships neither header: WASI exposes no host network
+ * interfaces in any world version, so the snapshot arm below compiles the
+ * empty-dict variant there. */
 #include <ifaddrs.h>
 #include <net/if.h>
+#endif
 #include <netinet/in.h>
 #include <pthread.h>
 #include <grp.h>
@@ -3142,7 +3151,17 @@ struct ScrIfaddrs {
   ScrIfaddrRow *rows;
 };
 
-#ifdef _WIN32
+#ifdef __wasip3__
+/* WASI exposes no host network interfaces: the snapshot is empty, matching
+ * what a getifaddrs failure already yields on the POSIX arm. */
+ScrIfaddrs *scr_os_ifaddrs(void) {
+  ScrIfaddrs *s = calloc(1, sizeof *s);
+  if (!s) scr_trap("scriptc: out of memory\n");
+  s->rows = calloc(1, sizeof *s->rows);
+  if (!s->rows) scr_trap("scriptc: out of memory\n");
+  return s;
+}
+#elif defined(_WIN32)
 /* The Windows arm mirrors libuv's uv_interface_addresses (src/win/util.c),
  * which Node delegates to: GetAdaptersAddresses(AF_UNSPEC, INCLUDE_PREFIX
  * + the SKIP_* flags libuv passes), an adapter contributes rows iff
