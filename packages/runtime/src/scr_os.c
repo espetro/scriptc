@@ -10,11 +10,7 @@
 
 #include <errno.h>
 #include <math.h>
-#ifdef __wasip3__
-#include "scr_wasi_p3_signal_shim.h"
-#else
 #include <signal.h>
-#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

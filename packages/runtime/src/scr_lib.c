@@ -30,11 +30,7 @@ static void scr_process_mask_init(void);
 #include <fcntl.h>
 #include <limits.h>
 #include <math.h>
-#ifdef __wasip3__
-#include "scr_wasi_p3_signal_shim.h"
-#else
 #include <signal.h>
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,12 +150,27 @@ static WCHAR *scr_win_wide_utf8(const char *text, size_t length) {
 #endif
 #include <netinet/in.h>
 #include <pthread.h>
+#if defined(__has_include)
+#if !__has_include(<grp.h>) || !__has_include(<pwd.h>) || !__has_include(<termios.h>)
+#include "scr_wasi_posix_shim.h"
+#endif
+#if __has_include(<grp.h>)
+#include <grp.h>
+#endif
+#if __has_include(<pwd.h>)
+#include <pwd.h>
+#endif
+#if __has_include(<termios.h>)
+#include <termios.h>
+#endif
+#else
 #include <grp.h>
 #include <pwd.h>
+#include <termios.h>
+#endif
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/utsname.h>
-#include <termios.h>
 #include <unistd.h>
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
 #include <net/if_dl.h>
