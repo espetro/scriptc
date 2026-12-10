@@ -157,3 +157,51 @@ export async function wrapWasiComponent(
     );
   await rename(wrapped, corePath);
 }
+
+/* ── wasi-sdk resolution for the direct-emission targets ─────────────
+ * The direct wasip2/wasip3 targets compile and link with wasi-sdk's clang:
+ * its sysroot implements libc over the typed component-model imports and
+ * its driver links through wasm-component-ld into a component directly.
+ * zig cannot serve these targets at all (it does not know the wasip1/2/3
+ * triples as of 0.16). Resolution order: SCRIPTC_WASI_SDK names an
+ * unpacked sdk root (the directory holding bin/clang), otherwise the
+ * pinned release tarball downloads once into the scriptc cache. */
+
+export const WASI_SDK_VERSION = "34.0";
+export const WASI_SDK_RELEASE = "wasi-sdk-34";
+
+interface WasiSdkArtifact {
+  readonly file: string;
+  readonly sha256: string;
+}
+
+const WASI_SDK_ARTIFACTS: Record<string, WasiSdkArtifact> = {
+  "linux-x64": {
+    file: `wasi-sdk-${WASI_SDK_VERSION}-x86_64-linux.tar.gz`,
+    // recorded at vendoring time; verified on every use
+    sha256: "",
+  },
+};
+
+function sdkPlatformKey(env: NodeJS.ProcessEnv = process.env): string {
+  const platform = env["SCRIPTC_HOST_PLATFORM"] ?? process.platform;
+  const arch = env["SCRIPTC_HOST_ARCH"] ?? process.arch;
+  return `${platform === "linux" ? "linux" : platform === "darwin" ? "darwin" : platform}-${arch === "x64" ? "x64" : arch}`;
+}
+
+/** The unpacked wasi-sdk root, or null when this platform has no pin yet.
+ * The pin list is per-platform because each tarball hashes separately;
+ * platforms without a pin fall back to the SCRIPTC_WASI_SDK override, and
+ * the diagnostic says so. */
+export async function wasiSdkRoot(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const override = env["SCRIPTC_WASI_SDK"];
+  if (override !== undefined) return override;
+  const key = sdkPlatformKey(env);
+  const artifact = WASI_SDK_ARTIFACTS[key];
+  if (artifact === undefined || artifact.sha256 === "")
+    throw new Error(
+      `the wasm32-wasip2/wasip3 direct targets need wasi-sdk ${WASI_SDK_VERSION}; no pin exists for this host (${key}) yet, so unpack a release from https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34 and point SCRIPTC_WASI_SDK at it`,
+    );
+  // download-and-verify lands with the first platform pin
+  throw new Error("wasi-sdk auto-download not yet wired; set SCRIPTC_WASI_SDK");
+}

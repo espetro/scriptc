@@ -57,7 +57,8 @@ export function configuredTargetPlatform(
 ): string {
   const target = env["SCRIPTC_TARGET"] ?? "";
   if (target === "") return hostPlatform;
-  if (target === "wasm32-wasi" || target === "wasm32-wasip2") return "wasi";
+  if (target === "wasm32-wasi" || target === "wasm32-wasip2" || target === "wasm32-wasip3")
+    return "wasi";
   if (target.includes("wasi")) {
     throw new Error(`unsupported WASI target '${target}' (supported: wasm32-wasi, wasm32-wasip2)`);
   }

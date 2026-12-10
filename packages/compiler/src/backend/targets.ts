@@ -20,6 +20,7 @@ export type NativeTargetName =
   | "linux-arm64-musl"
   | "wasm32-wasi"
   | "wasm32-wasip2"
+  | "wasm32-wasip3"
   | "ios-arm64"
   | "ios-simulator-arm64"
   | "android-arm64";
@@ -563,6 +564,31 @@ export const WASM32_WASIP2_TARGET: NativeTargetSpec = {
   name: "wasm32-wasip2",
 };
 
+/** WASI 0.3 by direct emission: objects carry the wasip3 triple, the
+ * runtime pack compiles against wasi-sdk's sysroot (libc over typed
+ * component-model imports), and wasi-sdk's clang links through
+ * wasm-component-ld into a component importing the 0.3.0 world — no
+ * adapter and no wasm-tools step. The driver and sysroot resolve from the
+ * pinned wasi-sdk at link time (linker.ts), so the linker fields here only
+ * keep zig-isms out of the resolution path. */
+export const WASM32_WASIP3_TARGET: NativeTargetSpec = {
+  ...WASM32_WASI_TARGET,
+  name: "wasm32-wasip3",
+  // Objects keep the preview1 triple: core wasm object format is identical
+  // across wasi world versions and carries no component types — the
+  // canonical-ABI typing enters entirely through the wasi-sdk sysroot libc
+  // and wasm-component-ld at the link. The triple also stays inside the
+  // LLVM helper's supported-target list.
+  llvmTriple: "wasm32-unknown-wasi",
+  minimumOs: "WASI 0.3",
+  outputSuffixes: { asm: ".s", obj: ".o", exe: ".wasm" },
+  executableLinkerArgs: [],
+  defaultLinker: "wasi-sdk-clang",
+  defaultLinkerArgs: [],
+  linkerTargetTriple: "wasm32-wasip3",
+  runtimePackPackage: "@scriptc/runtime-wasm32-wasip3",
+};
+
 export const IOS_ARM64_TARGET: NativeTargetSpec = {
   ...MACOS_ARM64_TARGET,
   name: "ios-arm64",
@@ -603,6 +629,7 @@ export const NATIVE_TARGETS = [
   LINUX_ARM64_MUSL_TARGET,
   WASM32_WASI_TARGET,
   WASM32_WASIP2_TARGET,
+  WASM32_WASIP3_TARGET,
   IOS_ARM64_TARGET,
   IOS_SIMULATOR_ARM64_TARGET,
   ANDROID_ARM64_TARGET,
@@ -727,6 +754,9 @@ function requestedTarget(
     case "wasm32-wasip2":
     case "wasm32-unknown-wasip2":
       return WASM32_WASIP2_TARGET;
+    case "wasm32-wasip3":
+    case "wasm32-unknown-wasip3":
+      return WASM32_WASIP3_TARGET;
     case "x86_64-windows-gnu":
     case "x86_64-pc-windows-msvc":
       return WINDOWS_X64_MSVC_TARGET;

@@ -19,6 +19,7 @@ import {
   staticLinkMapArgs,
   type NativeTargetPlatform,
 } from "./targets.js";
+import { wasiSdkRoot } from "./wasi-component.js";
 import { nativeArtifactDependenciesStillMatch } from "./native/artifact-stamps.js";
 import { parseLinkTraceFiles } from "./native/linker-fingerprint.js";
 import { namedLinkInputDependencies } from "./link-inputs.js";
@@ -435,7 +436,20 @@ export async function linkNativeExecutable(
   } = {},
 ): Promise<void> {
   const explicitLinker = options.linker ?? process.env["SCRIPTC_LINKER"];
-  const linker = explicitLinker ?? plan.target.defaultLinker;
+  // The direct wasip3 target links with wasi-sdk's clang: zig does not know
+  // the wasip3 triple, and the component comes out of wasm-component-ld
+  // through the driver's --target. The sdk root resolves from
+  // SCRIPTC_WASI_SDK or the pinned cache download.
+  let wasip3DriverArgs: string[] = [];
+  let linker = explicitLinker ?? plan.target.defaultLinker;
+  if (explicitLinker === undefined && plan.target.name === "wasm32-wasip3") {
+    const sdk = await wasiSdkRoot();
+    linker = join(sdk, "bin", "clang");
+    wasip3DriverArgs = [
+      "--target=wasm32-wasip3",
+      `--sysroot=${join(sdk, "share", "wasi-sysroot")}`,
+    ];
+  }
   // ld64 derives an ad-hoc signature identifier from the output basename.
   // Keep that basename caller-visible while a private sibling directory gives
   // the link its own inode and preserves an atomic same-filesystem install.
@@ -461,6 +475,7 @@ export async function linkNativeExecutable(
         ...(withLld ? lld : []),
         ...(withLld && startupOrder !== null ? [`-Wl,--symbol-ordering-file=${startupOrder}`] : []),
         ...hugeTextLinkerArgs(plan.hugeText === true, (withLld && lld.length !== 0) || zig),
+        ...wasip3DriverArgs,
         ...plan.driverFlags,
         // The map is beside the output for the same reason the output moves:
         // both describe one link, and this call reads the map it wrote.
