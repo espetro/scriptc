@@ -141,10 +141,9 @@ static WCHAR *scr_win_wide_utf8(const char *text, size_t length) {
 #else /* !_WIN32 */
 
 #include <arpa/inet.h>
-#ifndef __wasip3__
-/* wasip3's sysroot ships neither header: WASI exposes no host network
- * interfaces in any world version, so the snapshot arm below compiles the
- * empty-dict variant there. */
+#if defined(__has_include) && (!__has_include(<net/if.h>) || !__has_include(<ifaddrs.h>))
+#define SCR_WASI_NO_IFADDRS 1
+#else
 #include <ifaddrs.h>
 #include <net/if.h>
 #endif
@@ -3162,9 +3161,10 @@ struct ScrIfaddrs {
   ScrIfaddrRow *rows;
 };
 
-#ifdef __wasip3__
-/* WASI exposes no host network interfaces: the snapshot is empty, matching
- * what a getifaddrs failure already yields on the POSIX arm. */
+#ifdef SCR_WASI_NO_IFADDRS
+/* wasi-libc ships neither ifaddrs.h nor net/if.h: WASI exposes no host
+ * network interfaces in any world version, so the snapshot is empty,
+ * matching what a getifaddrs failure already yields on the POSIX arm. */
 ScrIfaddrs *scr_os_ifaddrs(void) {
   ScrIfaddrs *s = calloc(1, sizeof *s);
   if (!s) scr_trap("scriptc: out of memory\n");

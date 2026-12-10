@@ -21,6 +21,7 @@ export type NativeTargetName =
   | "wasm32-wasi"
   | "wasm32-wasip2"
   | "wasm32-wasip3"
+  | "wasm32-wasip2-direct"
   | "ios-arm64"
   | "ios-simulator-arm64"
   | "android-arm64";
@@ -574,12 +575,11 @@ export const WASM32_WASIP2_TARGET: NativeTargetSpec = {
 export const WASM32_WASIP3_TARGET: NativeTargetSpec = {
   ...WASM32_WASI_TARGET,
   name: "wasm32-wasip3",
-  // Objects keep the preview1 triple: core wasm object format is identical
-  // across wasi world versions and carries no component types — the
-  // canonical-ABI typing enters entirely through the wasi-sdk sysroot libc
-  // and wasm-component-ld at the link. The triple also stays inside the
-  // LLVM helper's supported-target list.
-  llvmTriple: "wasm32-unknown-wasi",
+  // The wasip3 triple is load-bearing, not cosmetic: LLVM switches
+  // thread-context emission on it, emitting __wasm_get/set_stack_pointer
+  // calls instead of the legacy __stack_pointer global references, and
+  // wasip3 links reject the global model unconditionally.
+  llvmTriple: "wasm32-unknown-wasip3",
   minimumOs: "WASI 0.3",
   outputSuffixes: { asm: ".s", obj: ".o", exe: ".wasm" },
   executableLinkerArgs: [],
@@ -588,6 +588,28 @@ export const WASM32_WASIP3_TARGET: NativeTargetSpec = {
   linkerTargetTriple: "wasm32-wasip3",
   runtimePackPackage: "@scriptc/runtime-wasm32-wasip3",
 };
+
+/** WASI 0.2 by direct emission: the same component output the adapter-wrap
+ * target produces, but linked straight into a component by wasi-sdk's
+ * wasm-component-ld — no pinned adapter, no wasm-tools dependency, no
+ * post-link wrap. Unlike wasip3, the 0.2 object model is the legacy
+ * thread-context model LLVM 22 already emits, so this target works with
+ * the current toolchain. It carries the `wasm32-wasip2-direct` name
+ * because `wasm32-wasip2` is the adapter-wrap target; upstream can
+ * promote the direct implementation to the plain name once it lands. */
+export const WASM32_WASIP2_DIRECT_TARGET: NativeTargetSpec = {
+  ...WASM32_WASI_TARGET,
+  name: "wasm32-wasip2-direct",
+  llvmTriple: "wasm32-unknown-wasip2",
+  minimumOs: "WASI 0.2",
+  outputSuffixes: { asm: ".s", obj: ".o", exe: ".wasm" },
+  executableLinkerArgs: [],
+  defaultLinker: "wasi-sdk-clang",
+  defaultLinkerArgs: [],
+  linkerTargetTriple: "wasm32-wasip2",
+  runtimePackPackage: "@scriptc/runtime-wasm32-wasip2-direct",
+};
+
 
 export const IOS_ARM64_TARGET: NativeTargetSpec = {
   ...MACOS_ARM64_TARGET,
@@ -630,6 +652,7 @@ export const NATIVE_TARGETS = [
   WASM32_WASI_TARGET,
   WASM32_WASIP2_TARGET,
   WASM32_WASIP3_TARGET,
+  WASM32_WASIP2_DIRECT_TARGET,
   IOS_ARM64_TARGET,
   IOS_SIMULATOR_ARM64_TARGET,
   ANDROID_ARM64_TARGET,
@@ -757,6 +780,8 @@ function requestedTarget(
     case "wasm32-wasip3":
     case "wasm32-unknown-wasip3":
       return WASM32_WASIP3_TARGET;
+    case "wasm32-wasip2-direct":
+      return WASM32_WASIP2_DIRECT_TARGET;
     case "x86_64-windows-gnu":
     case "x86_64-pc-windows-msvc":
       return WINDOWS_X64_MSVC_TARGET;

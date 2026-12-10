@@ -442,11 +442,14 @@ export async function linkNativeExecutable(
   // SCRIPTC_WASI_SDK or the pinned cache download.
   let wasip3DriverArgs: string[] = [];
   let linker = explicitLinker ?? plan.target.defaultLinker;
-  if (explicitLinker === undefined && plan.target.name === "wasm32-wasip3") {
+  if (
+    explicitLinker === undefined &&
+    (plan.target.name === "wasm32-wasip3" || plan.target.name === "wasm32-wasip2-direct")
+  ) {
     const sdk = await wasiSdkRoot();
     linker = join(sdk, "bin", "clang");
     wasip3DriverArgs = [
-      "--target=wasm32-wasip3",
+      `--target=${plan.target.linkerTargetTriple}`,
       `--sysroot=${join(sdk, "share", "wasi-sysroot")}`,
     ];
   }
