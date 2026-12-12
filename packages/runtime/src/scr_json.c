@@ -7687,8 +7687,32 @@ static void scr_typed_ref_view_keep_symbols(const ScrDyn *cached, ScrDyn *fresh)
   }
 }
 
+extern SCR_TL ScrDyn *(*scr_generator_member_hook)(const ScrDyn *, const char *, size_t);
+
 ScrDyn *scr_dyn_typed_ref_materialize(const ScrDyn *d) {
   ScrDyn *capsule = (ScrDyn *)d;
+  /* A generator object has no record shape to snapshot: its methods live in
+   * the program's registered getters, so reflection materializes a plain
+   * object carrying next/return/throw instead of the capsule's own view.
+   * The view is constant for the capsule's lifetime (each method closes
+   * over the generator itself), so the cached copy never needs refreshing. */
+  if (scr_dyn_generator(capsule) && scr_generator_member_hook) {
+    if (!capsule->v.typed_ref.materialized) {
+      ScrDyn *view = scr_dyn_new_obj();
+      static const char names[3][7] = { "next", "return", "throw" };
+      static const size_t lens[3] = { 4, 6, 5 };
+      for (int i = 0; i < 3; i++) {
+        ScrDyn *member = scr_generator_member_hook(capsule, names[i], lens[i]);
+        if (!member) {
+          scr_dyn_release(view);
+          return scr_exc_pending() ? scr_dyn_retain(scr_dyn_undefined()) : NULL;
+        }
+        scr_dyn_obj_set(view, names[i], lens[i], member);
+      }
+      capsule->v.typed_ref.materialized = view;
+    }
+    return scr_dyn_retain(capsule->v.typed_ref.materialized);
+  }
   /* The record's prototype slot answers only while the capsule has no view:
    * read its ops before this call builds one. */
   const ScrDynTypedRecordOps *record_ops =
