@@ -114,7 +114,6 @@ export class GeneratorDynamicDispatch {
   ): boolean {
     const seen = new Set<string>();
     const rewrite = new Set<IrFunction>();
-    let runtimeSteps = false;
     const discover = (type: IrType): void => {
       const key = typeKey(type);
       if (seen.has(key)) return;
@@ -141,9 +140,6 @@ export class GeneratorDynamicDispatch {
     for (const fn of functions) {
       const found = sites.of(fn);
       found.values.forEach(discover);
-      // The runtime steps the values iterator helpers and destructuring
-      // receive.
-      if (found.runtimeSteps) runtimeSteps = true;
       if (found.generatorSteps) rewrite.add(fn);
     }
     const worklist = (this.worklist ??= new FixpointWorklist(sites));
@@ -257,14 +253,13 @@ export class GeneratorDynamicDispatch {
     }
     // Iterator helpers called on untyped values may reach a compiled
     // generator's capsule; the runtime drives it through these getters,
-    // which %main registers first.
+    // which %main registers first. Reflection reaches the same members
+    // whenever a capsule is read through an untyped value — a generator
+    // exported to a Node island reads its methods there — so registration
+    // is unconditional once a generator exists, not only when a helper
+    // step is statically visible.
     const firstFn = functions[0];
-    if (
-      runtimeSteps &&
-      !this.membersRegistered &&
-      firstFn !== undefined &&
-      this.generators.size > 0
-    ) {
+    if (!this.membersRegistered && firstFn !== undefined && this.generators.size > 0) {
       const loc = firstFn.loc;
       const read = (method: string): KeyGet => ({
         kind: "dynKeyGet",
@@ -422,17 +417,38 @@ export class GeneratorDynamicDispatch {
             else_: null,
             loc,
           });
-        body.push(
-          valid
-            ? resume(arg)
-            : {
-                kind: "runtimeFence",
-                code: "SC1071",
-                message:
-                  "resuming this native generator through an untyped value is not supported yet",
-                loc,
-              },
-        );
+        // A next(v) feeds its value into the channel only when the
+        // generator is suspended at a yield: an unstarted generator drops
+        // it (the first next()'s value never observes) and a done one has
+        // no yield left, so the conversion — which a checked channel may
+        // refuse — runs only on the suspended branch. JavaScript reads the
+        // same shape: next() and next(undefined) are one call.
+        if (valid && mode === "next" && arg !== null) {
+          body.push({
+            kind: "if",
+            cond: {
+              kind: "libCall",
+              fn: "dyn.genSuspended",
+              args: [receiver],
+              type: BOOL,
+              loc,
+            },
+            then: [resume(arg)],
+            else_: [resume(null)],
+            loc,
+          });
+        } else
+          body.push(
+            valid
+              ? resume(arg)
+              : {
+                  kind: "runtimeFence",
+                  code: "SC1071",
+                  message:
+                    "resuming this native generator through an untyped value is not supported yet",
+                  loc,
+                },
+          );
         dispatch.fn.body.unshift({
           kind: "if",
           cond: {

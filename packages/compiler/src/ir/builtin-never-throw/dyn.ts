@@ -25,6 +25,9 @@ export const dynNeverThrow: readonly IrLibFn[] = [
   // Emitted inline but for scr_dyn_typed_ref_brand_is_key, which compares a
   // capsule's type key with a string and allocates nothing.
   "dyn.typedRefBrandIs",
+  // scr_dyn_gen_suspended reads the capsule payload's generator state; it
+  // allocates nothing and runs no program code.
+  "dyn.genSuspended",
   // A count and a table lookup by the wrapped instance's address.
   "dyn.prototypesReplaced",
   "dyn.prototypeReplaced",
