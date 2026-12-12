@@ -259,7 +259,11 @@ export class GeneratorDynamicDispatch {
     // is unconditional once a generator exists, not only when a helper
     // step is statically visible.
     const firstFn = functions[0];
-    if (!this.membersRegistered && firstFn !== undefined && this.generators.size > 0) {
+    if (
+      !this.membersRegistered &&
+      firstFn !== undefined &&
+      this.generators.size > 0
+    ) {
       const loc = firstFn.loc;
       const read = (method: string): KeyGet => ({
         kind: "dynKeyGet",
@@ -417,17 +421,38 @@ export class GeneratorDynamicDispatch {
             else_: null,
             loc,
           });
-        body.push(
-          valid
-            ? resume(arg)
-            : {
-                kind: "runtimeFence",
-                code: "SC1071",
-                message:
-                  "resuming this native generator through an untyped value is not supported yet",
-                loc,
-              },
-        );
+        // A next(v) feeds its value into the channel only when the
+        // generator is suspended at a yield: an unstarted generator drops
+        // it (the first next()'s value never observes) and a done one has
+        // no yield left, so the conversion — which a checked channel may
+        // refuse — runs only on the suspended branch. JavaScript reads the
+        // same shape: next() and next(undefined) are one call.
+        if (valid && mode === "next" && arg !== null) {
+          body.push({
+            kind: "if",
+            cond: {
+              kind: "libCall",
+              fn: "dyn.genSuspended",
+              args: [receiver],
+              type: BOOL,
+              loc,
+            },
+            then: [resume(arg)],
+            else_: [resume(null)],
+            loc,
+          });
+        } else
+          body.push(
+            valid
+              ? resume(arg)
+              : {
+                  kind: "runtimeFence",
+                  code: "SC1071",
+                  message:
+                    "resuming this native generator through an untyped value is not supported yet",
+                  loc,
+                },
+          );
         dispatch.fn.body.unshift({
           kind: "if",
           cond: {
