@@ -259,11 +259,7 @@ export class GeneratorDynamicDispatch {
     // is unconditional once a generator exists, not only when a helper
     // step is statically visible.
     const firstFn = functions[0];
-    if (
-      !this.membersRegistered &&
-      firstFn !== undefined &&
-      this.generators.size > 0
-    ) {
+    if (!this.membersRegistered && firstFn !== undefined && this.generators.size > 0) {
       const loc = firstFn.loc;
       const read = (method: string): KeyGet => ({
         kind: "dynKeyGet",
