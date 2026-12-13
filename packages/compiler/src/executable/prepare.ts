@@ -331,8 +331,29 @@ function prepareRounds(
   // recursing, so its frontend, lowering result and growth inputs are all
   // unreachable before the next round loads (on pi the frontend's RSS grew
   // 5.3 -> 10 GB across three rounds while the rounds were recursive).
+  // Explicit --node-island marks seed the first load's exclusion, so they
+  // are islands from the compile's first moment. Carrying them in the round
+  // state keeps the growth rules from rediscovering them as growth — a
+  // round that grows only what is already seeded re-analyses and re-lowers
+  // the same program to no end.
+  let seededIslands = lowerIslands;
+  if (seededIslands.size === 0 && loadPolicy.forcedNode.size > 0) {
+    const seeded = new Map<string, IslandPackage>();
+    for (const name of loadPolicy.forcedNode.keys()) {
+      const dir = installedDirOf(entryPath, name) ?? pnpmStoreDirOf(entryPath, name);
+      if (dir === null) continue;
+      seeded.set(name, {
+        name,
+        version: packageVersionOf(dir),
+        dir,
+        class: "marked",
+        reason: "marked: marked with --node-island",
+      });
+    }
+    if (seeded.size > 0) seededIslands = seeded;
+  }
   let request: RoundRequest = {
-    islands: lowerIslands,
+    islands: seededIslands,
     modules: lowerModules,
     retryFences,
     unitStore,
