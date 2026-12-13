@@ -479,6 +479,34 @@ declare module "http2" {
    * response :status reads back as a number. Members declared here
    * without a lowering fence by name at their use sites. */
 
+  /* SessionOptions/Settings are type-only surface: no h2 session exists
+   * under the allowHTTP1 lowering, so nothing runtime-constructs them.
+   * Dependencies (undici) name them in public declarations, and their
+   * absence silently corrupts every downstream type that references them. */
+  export interface Settings {
+    headerTableSize?: number;
+    enablePush?: boolean;
+    initialWindowSize?: number;
+    maxFrameSize?: number;
+    maxConcurrentStreams?: number;
+    maxHeaderListSize?: number;
+    enableConnectProtocol?: boolean;
+  }
+  export interface SessionOptions {
+    maxDeflateDynamicTableSize?: number;
+    maxSettings?: number;
+    maxSessionMemory?: number;
+    maxHeaderListPairs?: number;
+    maxOutstandingPings?: number;
+    maxHeaderListSize?: number;
+    maxSendHeaderBlockLength?: number;
+    paddingStrategy?: number;
+    peerMaxConcurrentStreams?: number;
+    settings?: Settings;
+    selectPadding?: (frameLen: number, maxFrameLen: number) => number;
+    createConnection?: (authority: import("url").URL, option: SessionOptions) => import("stream").Duplex;
+  }
+
   /** The http2 module's own header shapes: pure index-signature records
    * (the HEADER-FAMILY canonicalization — string[] arm included). */
   export interface IncomingHttpHeaders {
