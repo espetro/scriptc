@@ -2,7 +2,7 @@ import { ts7Diagnostic, type Ts7Diagnostic } from "./diagnostic.js";
 import type { SourceFile } from "./ast-types.js";
 import { AstFile, AstNode } from "./ast-node.js";
 import { Ts7RpcClient } from "./rpc-client.js";
-import { Ts7FrameLimitError } from "./rpc-wire.js";
+import { Ts7FrameLimitError, Ts7ProtocolError } from "./rpc-wire.js";
 import { SemanticChecker } from "./semantic-checker.js";
 import { SemanticSnapshot, type SemanticDocument } from "./semantic-model.js";
 import { parseSemanticJson } from "./semantic-json.js";
@@ -308,7 +308,15 @@ export class Ts7Session {
     // A 7.1 server keeps the latest snapshot as the next update's base
     // (snapshot71), which releases it after deriving from it.
     if (this.ts71 && snapshot === this.latest) return;
-    this.binary("release", JSON.stringify({ snapshot: snapshot.id }));
+    try {
+      this.binary("release", JSON.stringify({ snapshot: snapshot.id }));
+    } catch (error) {
+      // The release is advisory server-side bookkeeping: a server process
+      // that already exited dropped the snapshot with its whole state, so
+      // teardown over a crashed server is not a compile failure.
+      if (error instanceof Ts7ProtocolError && this.rpc.serverExited()) return;
+      throw error;
+    }
   }
 
   getTimingInfo(): Ts7TimingInfo {
