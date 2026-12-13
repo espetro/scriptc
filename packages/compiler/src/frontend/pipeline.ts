@@ -674,8 +674,23 @@ export function runFrontend(
   // only live loads, releasing each immediately on normal fallback; this
   // also closes both the current program and a failed temporary probe.
   const active: ReturnType<ProgramLoader>[] = [];
+  let loadSeq = 0;
   const trackedLoader: ProgramLoader = (path, loadOptions) => {
+    const timingOn = process.env["SCRIPTC_TIMING"] === "1";
+    const seq = ++loadSeq;
+    const started = timingOn ? performance.now() : 0;
     const load = loadProgram(path, { ...loadOptions, define: options.define });
+    if (timingOn) {
+      process.stderr.write(
+        `scriptc frontend ${JSON.stringify({
+          phase: "load-program",
+          round: seq,
+          phase_ms: Math.round((performance.now() - started) * 10) / 10,
+          npm_static:
+            loadOptions?.npmStatic === undefined ? 0 : (loadOptions.npmStatic as unknown[]).length,
+        })}\n`,
+      );
+    }
     active.push(load);
     return {
       ...load,
