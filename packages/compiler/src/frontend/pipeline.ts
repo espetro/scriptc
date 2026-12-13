@@ -688,6 +688,9 @@ export function runFrontend(
           phase_ms: Math.round((performance.now() - started) * 10) / 10,
           npm_static:
             loadOptions?.npmStatic === undefined ? 0 : (loadOptions.npmStatic as unknown[]).length,
+          ...(loadOptions?.npmStatic !== undefined && (loadOptions.npmStatic as unknown[]).length > 0
+            ? { packages: loadOptions.npmStatic }
+            : {}),
         })}\n`,
       );
     }

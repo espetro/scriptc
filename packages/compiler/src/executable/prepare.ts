@@ -1,4 +1,5 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname as dirnameOf } from "node:path";
 import type { CompileFailure, CompileRequestOptions } from "../compile-types.js";
 import type { FfiProfile } from "../ffi/ffi-manifest.js";
 import { frontendDisposed } from "../frontend/dispose-hook.js";
@@ -431,13 +432,25 @@ function prepareRound(
   // loads it as before: none (this round lowers the no-island program) or
   // errors (whose failure reports its source texts).
   let first: Frontend | null = null;
+  let seededIslandsForFirst: ReadonlySet<string> | undefined;
   let islandDecision: ReturnType<typeof decideNodeIslands> =
     state.firstLoad === null
       ? null
       : decideNodeIslands(entryPath, opts, state.firstLoad, lowerIslands, lowerModules);
   if (state.firstLoad === null || islandDecision === null || islandDecision.errors.length > 0) {
+    // Packages the command line or project config forces into Node are
+    // islands no matter what the first load finds: excluding them here keeps
+    // their implementations out of its analysis instead of paying for the
+    // static read the reload would throw away.
+    const seedPolicy = nodeIslandPolicy(readProjectConfig(entryPath), opts.nodeIslands, entryPath);
+    seededIslandsForFirst =
+      seedPolicy.mode === "off" || seedPolicy.forcedNode.size === 0
+        ? undefined
+        : new Set(seedPolicy.forcedNode.keys());
+    const seededIslands = seededIslandsForFirst;
     first = createFrontend(entryPath, opts.npmStatic, undefined, undefined, {
       islandScan,
+      ...(seededIslands !== undefined ? { islandPackages: seededIslands } : {}),
       ...(opts.define !== undefined ? { define: opts.define } : {}),
       ...(opts.strict === true ? { strict: true } : {}),
     });
@@ -486,7 +499,19 @@ function prepareRound(
     return { kind: "failed", failure: { ok: false, diagnostics, sourceTexts } };
   }
   let fe: Frontend;
-  if (islandDecision !== null) {
+  // The reload reproduces the first load exactly when the islands it
+  // decides are the ones the first load already excluded: same entry, same
+  // options, same island set, and no island modules. Reuse it instead of
+  // analyzing the program a second time.
+  const firstSeeded =
+    first !== null && seededIslandsForFirst !== undefined ? seededIslandsForFirst : null;
+  const reloadIsRedundant =
+    islandDecision !== null &&
+    firstSeeded !== null &&
+    islandDecision.modules.size === 0 &&
+    islandDecision.packages.size === firstSeeded.size &&
+    [...islandDecision.packages.keys()].every((name) => firstSeeded.has(name));
+  if (islandDecision !== null && !reloadIsRedundant) {
     first?.dispose();
     fe = createFrontend(entryPath, opts.npmStatic, undefined, undefined, {
       islandPackages: new Set(islandDecision.packages.keys()),
@@ -1377,6 +1402,34 @@ function decideNodeIslands(
         end: 0,
       }),
     );
+  // A package forced into Node by a mark is an island whatever the scan
+  // holds: a mark the first load already excluded leaves the scan no trace
+  // of the package, and the mark decides it all the same.
+  for (const name of policy.forcedNode.keys()) {
+    if (packages.has(name)) continue;
+    const site = fe.npmImportSites.get(name) ?? { file: entryPath, start: 0, end: 0 };
+    const dir =
+      installedDirOf(site.file, name) ??
+      installedDirOf(entryPath, name) ??
+      pnpmStoreDirOf(entryPath, name);
+    if (dir === null) continue;
+    packages.set(name, {
+      name,
+      version: packageVersionOf(dir),
+      dir,
+      class: "marked",
+      reason: "marked: marked with --node-island",
+    });
+    notes.push(
+      nodeIslandNoteDiag(
+        name,
+        packageVersionOf(dir),
+        "marked",
+        "marked: marked with --node-island",
+        site,
+      ),
+    );
+  }
   // A package named with --node-island that is not in the island set has
   // nothing the build runs in Node: --native names it too, scriptc compiles
   // it from its own implementation, it is a Node builtin under another name,
@@ -1440,6 +1493,32 @@ function refusedPackageHint(
  * segment: a workspace-linked package's realpath elides the link, so its
  * directory is the resolution's own `workspaceDir` (the same answer the
  * checker's program registered the package under). */
+/** A transitive dependency has no top-level node_modules entry under pnpm;
+ * it lives in the content-addressed store at node_modules/.pnpm. Node
+ * resolves it through the dependent's own node_modules chain — a walk the
+ * compiler does not know here — so the store is scanned for the flattened
+ * name directly. Multiple copies mean the program loads several versions;
+ * any of them is the island's runtime form. */
+function pnpmStoreDirOf(fromFile: string, name: string): string | null {
+  const flat = name.replace("/", "+");
+  let dir = dirnameOf(fromFile);
+  for (;;) {
+    const store = `${dir}/node_modules/.pnpm`;
+    try {
+      for (const entry of readdirSync(store)) {
+        if (!entry.startsWith(`${flat}@`)) continue;
+        const candidate = `${store}/${entry}/node_modules/${name}`;
+        try {
+          if (existsSync(`${candidate}/package.json`)) return candidate;
+        } catch {}
+      }
+    } catch {}
+    const parent = dirnameOf(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
 function installedDirOf(fromFile: string, name: string): string | null {
   const js =
     resolveBareModule(fromFile, name, "js-only") ??
