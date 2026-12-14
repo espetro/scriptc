@@ -297,6 +297,10 @@ importers:
 
   packages/runtime-wasm32-wasi: {}
 
+  packages/runtime-wasm32-wasip2-direct: {}
+
+  packages/runtime-wasm32-wasip3: {}
+
   packages/runtime-win32-x64-msvc: {}
 
   packages/threads: {}
