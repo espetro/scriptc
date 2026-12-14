@@ -1711,6 +1711,13 @@ function emitSpecRoot(spec: EmitSpecRequest): string {
  * lowerToIrWithIslands keeps only the request (requestedStreamMode). */
 class StreamFlagsAbort {}
 
+/** SCRIPTC_SINGLE_PASS_STREAMS=1 starts the push-down emit in the final
+ * stream representation (general + checked-dynamic slots), so no flow can
+ * raise a relower: the program emits once. The representation costs checked
+ * casts a single-mode program would not pay, so this is an experiment flag,
+ * not a default. */
+const SINGLE_PASS_STREAMS = process.env["SCRIPTC_SINGLE_PASS_STREAMS"] === "1";
+
 /** SCRIPTC_CHECK_STREAM_MODE=1 lowers the push-down pass of every program
  * to its end and fails the build when that pass met an untyped stream flow
  * after its request which the general stream pass did not meet. */
@@ -2091,6 +2098,7 @@ function lowerToIrWithIslands(
       runtimeOptionalReport,
       coverageReached,
       typeClaims,
+      ...(SINGLE_PASS_STREAMS ? { generalNodeStreams: true, dynNodeStreams: true } : {}),
     });
     ffiValidation = validateFfiImports(validation);
     timing("ffi-validate");
@@ -2132,6 +2140,7 @@ function lowerToIrWithIslands(
             ffiBindingSymbols: ffiValidation.symbolsByName,
             ffiErrorSymbols: ffiValidation.errorSymbols,
             abortOnStreamFlags: abortReplacedPasses,
+            ...(SINGLE_PASS_STREAMS ? { generalNodeStreams: true, dynNodeStreams: true } : {}),
           });
   }
   for (const d of extraModuleCycleDiags) pushDownEmit.pushDiag(d);
