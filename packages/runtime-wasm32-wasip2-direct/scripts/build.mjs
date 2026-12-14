@@ -10,9 +10,11 @@ import { fileURLToPath } from "node:url";
  *   surface (sys/socket.h over wasi:sockets) and poll(2) over wasi:io/poll,
  *   both probe-validated end-to-end under wasmtime. The matching poller
  *   backend is scr_loop_waspoll.c.
- * - dgram/dns/tls/fetch stay out for this increment: UDP and the mbedTLS
- *   port are unprobed, and https without mbedTLS is a lie. cleartext
- *   net+http only, honestly gated compiler-side.
+ * - dgram and the dns resolver compile IN too: UDP is probe-validated
+ *   end-to-end under wasmtime (bind/sendto/recvfrom loopback), and the
+ *   stub resolver's machinery rides on it. tls/fetch stay out for this
+ *   increment: the mbedTLS port is unprobed, and https without mbedTLS is
+ *   a lie — still honestly gated compiler-side.
  * - the wasi-emulated-* libraries are Preview-1-only artifacts; the p2
  *   sysroot does not ship them. */
 const wasiSdk = process.env.SCRIPTC_WASI_SDK ?? "/opt/wasi-sdk";
@@ -25,24 +27,10 @@ process.env.SCRIPTC_RUNTIME_PACK_CONFIG = JSON.stringify({
     "scr_loop_kqueue.c",
     "scr_loop_epoll.c",
     "scr_loop_wsapoll.c",
-    "scr_dgram.c",
-    "scr_dns_promises.c",
-    "scr_dns_resolve.c",
     "scr_watch.c",
-    "scr_tls_ca.c",
-    "scr_tls.c",
-    "scr_cipher.c",
-    "scr_ecdh.c",
-    "scr_dh.c",
-    "scr_pki.c",
-    "scr_webcrypto_pki.c",
-    "scr_ed25519.c",
-    "scr_tls_x509.c",
-    "scr_webcrypto_aes.c",
     "scr_wasm.c",
-    "scr_fetch.c",
   ],
-  omitArchives: ["mbedtls"],
+  omitArchives: [],
   compiler: `${wasiSdk}/bin/clang`,
   compilerArgs: [],
   archiver: `${wasiSdk}/bin/llvm-ar`,

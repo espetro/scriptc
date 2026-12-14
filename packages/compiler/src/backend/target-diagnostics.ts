@@ -155,26 +155,30 @@ export function moduleWasiUnavailableSurface(
    * wasi:io/poll, and the runtime's scr_loop_waspoll.c backend drives them.
    * What remains refused there is what no WASI version offers (processes,
    * signals, fs notifications) plus what this runtime port has not yet
-   * grown: UDP/dns, TLS, http2 and fetch ride the dgram/mbedtls units that
-   * the wasip2 pack still omits. */
+   * grown: TLS, http2 and fetch ride the mbedtls units that the wasip2
+   * pack still omits. UDP and DNS are in. */
   const sockets = wasiTarget === "wasm32-wasip2" ||
     wasiTarget === "wasm32-wasip2-direct" ||
     wasiTarget === "wasm32-wasip3";
   const noProcesses = "child processes (WASI has no process-spawning API on any version)";
   const noSockets = sockets
-    ? "network sockets beyond cleartext TCP (the wasm32-wasip2 runtime port covers net/http only; UDP, DNS, TLS and fetch are not ported yet)"
+    ? "encrypted or multiplexed network sockets (the wasm32-wasip2 runtime port covers cleartext TCP, UDP and DNS; TLS, http2 and fetch are not ported yet)"
     : "network sockets (WASI Preview 1 has no socket API)";
   const prefixes: readonly (readonly [string, string])[] = [
     ["cp.", noProcesses],
     ["child.", noProcesses],
     ["spawnRes.", noProcesses],
-    ...(sockets ? [] : [["net.", noSockets] as const, ["http.", noSockets] as const]),
-    ["https.", noSockets],
+    ...(sockets
+      ? []
+      : [
+          ["net.", noSockets] as const,
+          ["http.", noSockets] as const,
+          ["dgram.", noSockets] as const,
+          ["dns.", noSockets] as const,
+        ]),
     ["http2.", noSockets],
-    ["dgram.", noSockets],
-    ["dns.", noSockets],
-    ["tls.", noSockets],
     ["fetch.", noSockets],
+    ...(sockets ? [] : [["https.", noSockets] as const, ["tls.", noSockets] as const]),
     ["fs.watch", "filesystem watching (WASI Preview 1 has no notification API)"],
     ["watcher.", "filesystem watching (WASI Preview 1 has no notification API)"],
   ];
@@ -191,13 +195,13 @@ export function moduleWasiUnavailableSurface(
           ["httpReq", noSockets] as const,
           ["httpRes", noSockets] as const,
           ["httpClientReq", noSockets] as const,
+          ["dgramSocket", noSockets] as const,
+          ["secureCtx", noSockets] as const,
         ]),
     ["http2Session", noSockets],
     ["http2Stream", noSockets],
-    ["dgramSocket", noSockets],
     ["fsWatcher", "filesystem watching (WASI Preview 1 has no notification API)"],
     ["statWatcher", "filesystem watching (WASI Preview 1 has no notification API)"],
-    ["secureCtx", noSockets],
   ]);
   let found: { surface: string; loc: SrcLoc } | null = null;
   everyModuleNode(mod, {
