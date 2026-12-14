@@ -125,7 +125,19 @@ export function requestGeneralStreamSurface(lowerer: Lowerer, receiver: ts.Expre
  * stage: the program lowers again with checked-dynamic stream slots
  * (dyn-streams.ts), where NodeJS.ReadableStream / NodeJS.WritableStream
  * hold JavaScript stream objects too. */
-export function noteUntypedStreamFlow(lowerer: Lowerer, expected: IrType | null): void {
+export function noteUntypedStreamFlow(
+  lowerer: Lowerer,
+  expected: IrType | null,
+  site?: { file: string; start: number },
+): void {
+  if (!lowerer.dynNodeStreams && process.env["SCRIPTC_TIMING"] === "1" && !lowerer.requiresDynNodeStreams) {
+    process.stderr.write(
+      `scriptc lowering ${JSON.stringify({
+        phase: "untyped-stream-flow",
+        ...(site !== undefined ? { file: site.file, start: site.start } : {}),
+      })}\n`,
+    );
+  }
   if (lowerer.dynNodeStreams) return;
   if (!lowerer.generalNodeStreams) {
     // An untyped pipe or pipeline stage needs both: the next pass lowers

@@ -3828,7 +3828,7 @@ const PIPELINE_STAGE_EXPECTED =
  * do functions, which reach this lowering only past
  * MAX_DYN_FUNCTION_STAGES. */
 function unboxDynStage(lowerer: Lowerer, v: IrExpr, node: ts.Expression): IrExpr {
-  noteUntypedStreamFlow(lowerer, null);
+  noteUntypedStreamFlow(lowerer, null, { file: ts.getSourceFileOfNode(node).fileName, start: node.getStart() });
   return {
     kind: "libCall",
     fn: "stream.unboxDynStage",
@@ -7953,7 +7953,7 @@ function pipeIntoStdio(
  * is none, as Node's unpipe does for a destination it is not piped into.
  * The call answers the source. */
 function unpipeDyn(lowerer: Lowerer, receiver: IrExpr, dst: IrExpr, loc: SrcLoc): IrExpr {
-  noteUntypedStreamFlow(lowerer, null);
+  noteUntypedStreamFlow(lowerer, null, loc);
   const source = lowerer.declareHiddenLocal("%unpipeSource", receiver.type);
   const destination = lowerer.declareHiddenLocal("%unpipeDestination", dst.type);
   const sourceRef = varRef(source.id, receiver.type, loc);
@@ -8024,7 +8024,7 @@ function pipeIntoDyn(
   target: IrExpr,
 ): IrExpr {
   const loc = locOf(call);
-  noteUntypedStreamFlow(lowerer, null);
+  noteUntypedStreamFlow(lowerer, null, loc);
   const receiverValue = streamReceiverExpr(lowerer, access.expression);
   const source = lowerer.declareHiddenLocal("%pipeSource", receiverValue.type);
   const destination = lowerer.declareHiddenLocal("%pipeDestination", target.type);
