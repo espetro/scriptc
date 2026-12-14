@@ -35,11 +35,15 @@
 #elif defined(_WIN32)
 /* If Windows platform interfaces are available, we use them, even if
  * a Unix-like might also to be available. */
+/* WASI counts as unix-like below for everything mbedtls asks of a platform:
+ * POSIX-shaped sockets, clock_gettime, unistd — all over the component-model
+ * imports, probed end-to-end under wasmtime. */
 /* defined(_WIN32) ==> we can include <windows.h> */
 #elif defined(unix) || defined(__unix) || defined(__unix__) ||    \
     (defined(__APPLE__) && defined(__MACH__)) ||                  \
     defined(__HAIKU__) ||                                         \
     defined(__midipix__) ||                                       \
+    defined(__wasi__) ||                                          \
     /* Add other Unix-like platform indicators here ^^^^ */ 0
 /* defined(MBEDTLS_PLATFORM_IS_UNIXLIKE) ==> we can include <unistd.h> */
 #define MBEDTLS_PLATFORM_IS_UNIXLIKE

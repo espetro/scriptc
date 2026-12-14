@@ -31,10 +31,34 @@
 
 #if !defined(unix) && !defined(__unix__) && !defined(__unix) && \
     !defined(__APPLE__) && !defined(_WIN32) && !defined(__QNXNTO__) && \
-    !defined(__HAIKU__) && !defined(__midipix__) && !defined(__MVS__)
+    !defined(__HAIKU__) && !defined(__midipix__) && !defined(__MVS__) && \
+    !defined(__wasi__)
 #error \
     "Platform entropy sources only work on Unix and Windows, see MBEDTLS_NO_PLATFORM_ENTROPY in mbedtls_config.h"
 #endif
+#if defined(__wasi__)
+/* WASI's strong entropy is getentropy(2) over wasi:random/random_get —
+ * probe-validated under wasmtime. The 256-byte per-call cap is the
+ * interface's own, so chunks loop exactly like the BCrypt path above. */
+#include <stddef.h>
+#include <unistd.h>
+int mbedtls_platform_entropy_poll(void *data, unsigned char *output, size_t len,
+                                  size_t *olen)
+{
+    ((void) data);
+    *olen = 0;
+    while (len != 0) {
+        size_t chunk = len > 256 ? 256 : len;
+        if (getentropy(output, chunk) != 0) {
+            return MBEDTLS_ERR_ENTROPY_SOURCE_FAILED;
+        }
+        output += chunk;
+        *olen += chunk;
+        len -= chunk;
+    }
+    return 0;
+}
+#endif /* __wasi__ */
 
 #if defined(_WIN32) && !defined(EFIX64) && !defined(EFI32)
 
@@ -68,7 +92,7 @@ int mbedtls_platform_entropy_poll(void *data, unsigned char *output, size_t len,
 
     return 0;
 }
-#else /* _WIN32 && !EFIX64 && !EFI32 */
+#elif !defined(__wasi__) /* _WIN32 && !EFIX64 && !EFI32 */
 
 /*
  * Test for Linux getrandom() support.
