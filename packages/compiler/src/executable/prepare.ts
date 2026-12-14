@@ -1315,7 +1315,18 @@ function decideNodeIslands(
   for (const island of report.islands) {
     if (island.path === null) continue;
     seen.add(island.package);
-    if (!refused.has(island.package) && !policy.forcedNode.has(island.package)) continue;
+    // SCRIPTC_EAGER_ISLANDS=1: the scan's own detection decides too — a
+    // package the detector already proves needs the JavaScript runtime or
+    // the mutable object model is an island without waiting for a lowering
+    // to refuse it. Upstream admits only the proven (refused) and the
+    // marked; every round of proof costs a full re-analysis and re-lowering.
+    const eager = process.env["SCRIPTC_EAGER_ISLANDS"] === "1";
+    if (
+      !refused.has(island.package) &&
+      !policy.forcedNode.has(island.package) &&
+      !(eager && island.decision === "auto")
+    )
+      continue;
     packages.set(island.package, {
       name: island.package,
       version: island.version,
