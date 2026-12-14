@@ -147,39 +147,57 @@ const WASI_UNAVAILABLE_HOST_FACTS: ReadonlyMap<IrLibFn, string> = new Map([
 
 export function moduleWasiUnavailableSurface(
   mod: IrModule,
+  wasiTarget?: string,
 ): { surface: string; loc: SrcLoc } | null {
   const entryLoc: SrcLoc = { file: mod.sourceFile, start: 0, end: 0 };
+  /* The WASI 0.2 component targets carry the socket surface preview1 lacks:
+   * wasi-libc implements BSD sockets over wasi:sockets and poll(2) over
+   * wasi:io/poll, and the runtime's scr_loop_waspoll.c backend drives them.
+   * What remains refused there is what no WASI version offers (processes,
+   * signals, fs notifications) plus what this runtime port has not yet
+   * grown: UDP/dns, TLS, http2 and fetch ride the dgram/mbedtls units that
+   * the wasip2 pack still omits. */
+  const sockets = wasiTarget === "wasm32-wasip2" ||
+    wasiTarget === "wasm32-wasip2-direct" ||
+    wasiTarget === "wasm32-wasip3";
+  const noProcesses = "child processes (WASI has no process-spawning API on any version)";
+  const noSockets = sockets
+    ? "network sockets beyond cleartext TCP (the wasm32-wasip2 runtime port covers net/http only; UDP, DNS, TLS and fetch are not ported yet)"
+    : "network sockets (WASI Preview 1 has no socket API)";
   const prefixes: readonly (readonly [string, string])[] = [
-    ["cp.", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["child.", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["spawnRes.", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["net.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["http.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["https.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["http2.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["dgram.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["dns.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["tls.", "network sockets (WASI Preview 1 has no socket API)"],
-    ["fetch.", "network-backed fetch (WASI Preview 1 has no socket API)"],
+    ["cp.", noProcesses],
+    ["child.", noProcesses],
+    ["spawnRes.", noProcesses],
+    ...(sockets ? [] : [["net.", noSockets] as const, ["http.", noSockets] as const]),
+    ["https.", noSockets],
+    ["http2.", noSockets],
+    ["dgram.", noSockets],
+    ["dns.", noSockets],
+    ["tls.", noSockets],
+    ["fetch.", noSockets],
     ["fs.watch", "filesystem watching (WASI Preview 1 has no notification API)"],
     ["watcher.", "filesystem watching (WASI Preview 1 has no notification API)"],
   ];
   const kinds: ReadonlyMap<string, string> = new Map([
-    ["child", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["spawnRes", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["childStream", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["childWriter", "child processes (WASI Preview 1 has no process-spawning API)"],
-    ["netServer", "network sockets (WASI Preview 1 has no socket API)"],
-    ["netSocket", "network sockets (WASI Preview 1 has no socket API)"],
-    ["http2Session", "network sockets (WASI Preview 1 has no socket API)"],
-    ["http2Stream", "network sockets (WASI Preview 1 has no socket API)"],
-    ["dgramSocket", "network sockets (WASI Preview 1 has no socket API)"],
+    ["child", noProcesses],
+    ["spawnRes", noProcesses],
+    ["childStream", noProcesses],
+    ["childWriter", noProcesses],
+    ...(sockets
+      ? []
+      : [
+          ["netServer", noSockets] as const,
+          ["netSocket", noSockets] as const,
+          ["httpReq", noSockets] as const,
+          ["httpRes", noSockets] as const,
+          ["httpClientReq", noSockets] as const,
+        ]),
+    ["http2Session", noSockets],
+    ["http2Stream", noSockets],
+    ["dgramSocket", noSockets],
     ["fsWatcher", "filesystem watching (WASI Preview 1 has no notification API)"],
     ["statWatcher", "filesystem watching (WASI Preview 1 has no notification API)"],
-    ["httpReq", "network sockets (WASI Preview 1 has no socket API)"],
-    ["httpRes", "network sockets (WASI Preview 1 has no socket API)"],
-    ["httpClientReq", "network sockets (WASI Preview 1 has no socket API)"],
-    ["secureCtx", "network sockets (WASI Preview 1 has no socket API)"],
+    ["secureCtx", noSockets],
   ]);
   let found: { surface: string; loc: SrcLoc } | null = null;
   everyModuleNode(mod, {

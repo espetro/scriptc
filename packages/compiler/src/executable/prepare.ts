@@ -782,7 +782,7 @@ function prepareRound(
         return fail([targetRefusalDiag("wasm32-wasi", "native FFI manifests", entryLoc)]);
       }
       fenceSpeculativeWasiFunctions(lowered.module);
-      const unavailable = moduleWasiUnavailableSurface(lowered.module);
+      const unavailable = moduleWasiUnavailableSurface(lowered.module, process.env["SCRIPTC_TARGET"]);
       if (unavailable !== null) {
         return fail([targetRefusalDiag("wasm32-wasi", unavailable.surface, unavailable.loc)]);
       }

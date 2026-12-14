@@ -701,7 +701,7 @@ export function prepareLibrary(
   }
   if (buildPlatform === "wasi") {
     fenceSpeculativeWasiFunctions(mod);
-    const unavailable = moduleWasiUnavailableSurface(mod);
+    const unavailable = moduleWasiUnavailableSurface(mod, process.env["SCRIPTC_TARGET"]);
     if (unavailable !== null)
       return fail([targetRefusalDiag("wasm32-wasi", unavailable.surface, unavailable.loc)]);
   }
