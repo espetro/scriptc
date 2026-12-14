@@ -451,6 +451,13 @@ export async function linkNativeExecutable(
     wasip3DriverArgs = [
       `--target=${plan.target.linkerTargetTriple}`,
       `--sysroot=${join(sdk, "share", "wasi-sysroot")}`,
+      // wasm-ld's default shadow stack (64KiB) is sized for embedding-style
+      // guest code, not a runtime whose dispatch and exception machinery
+      // nests as deep as this one's: the overflow does not trap — the shadow
+      // stack descends into the heap and smears live objects, surfacing as
+      // impossible memory faults far from the cause. 8MiB matches what the
+      // component-model adapters reserve for the same workload shape.
+      `-Wl,-z,stack-size=8388608`,
     ];
   }
   // ld64 derives an ad-hoc signature identifier from the output basename.
