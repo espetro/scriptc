@@ -2617,6 +2617,19 @@ static void scr_net_listen_any(ScrNetServer *s, double port, bool reuse_port, bo
     abort();
   }
   int p = (int)port;
+#if defined(__wasi__)
+  /* wasi:sockets cannot dual-stack: the host clears IPV6_V6ONLY only as a
+   * socket creation accident — setsockopt for it answers ENOTSUP (probed
+   * against wasmtime 48), so a v6-any listener refuses every IPv4 client.
+   * With no single-socket way to serve both families the any-bind prefers
+   * IPv4, the family the overwhelming majority of clients dial; an
+   * explicit ipv6_only listen still takes the v6 socket. Dual-binding
+   * both families is the structural answer and a deliberate follow-up —
+   * the server's one-fd shape does not admit it yet. */
+  int fd = socket(ipv6_only ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
+  bool v6 = ipv6_only && fd >= 0;
+  if (!v6 && fd < 0) fd = socket(AF_INET6, SOCK_STREAM, 0), v6 = fd >= 0;
+#else
   int fd = socket(AF_INET6, SOCK_STREAM, 0);
   bool v6 = fd >= 0;
   if (v6) {
@@ -2625,6 +2638,7 @@ static void scr_net_listen_any(ScrNetServer *s, double port, bool reuse_port, bo
   } else {
     fd = socket(AF_INET, SOCK_STREAM, 0);
   }
+#endif
   if (fd < 0) {
     fputs("scriptc: socket() failed\n", stderr);
     abort();
