@@ -77,7 +77,12 @@
 #include <process.h> /* _getpid */
 #else
 #include <netdb.h>
+#ifndef __wasi__
 #include <net/if.h> /* if_nametoindex */
+#endif
+/* wasi-libc has no net/if.h and wasi:sockets no interface concept: scoped
+ * v6 textual forms fall through to the numeric-parse fallback, exactly the
+ * answer an unknown interface name already produces. */
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -2288,8 +2293,16 @@ static bool scr_dgram_setopt_int(const ScrDgramSocket *s, int level, int name, i
 
 void scr_dgram_set_broadcast(ScrDgramSocket *s, bool flag) {
   if (scr_dgram_handle_gone(s, "setBroadcast")) return;
+#ifdef __wasi__
+  /* wasi:sockets has no broadcast flag (subnet broadcast is not a
+   * component-model concept); Node surfaces the unsupported operation as
+   * the setsockopt failure it is. */
+  (void)flag;
+  scr_dgram_throw_errno(ENOTSUP, "setBroadcast");
+#else
   if (!scr_dgram_setopt_int(s, SOL_SOCKET, SO_BROADCAST, flag ? 1 : 0))
     scr_dgram_throw_errno(errno, "setBroadcast");
+#endif
 }
 
 /* The TTL and multicast knobs dispatch on the socket's family, as libuv's
@@ -2351,7 +2364,7 @@ static bool scr_dgram_ip6(const char *text, struct in6_addr *addr, unsigned *sco
   if (inet_pton(AF_INET6, host, addr) != 1) return false;
   *scope = 0;
   if (pct != NULL) {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
     *scope = if_nametoindex(pct + 1);
 #endif
     if (*scope == 0) *scope = (unsigned)atoi(pct + 1);
@@ -3965,12 +3978,12 @@ void scr_dgram_rearm(ScrDgramSocket *s) { scr_dgram_update_read(s); }
  * does; send answers 1 when the socket would block (the addon's
  * "congestion"). Defined after the functions above so their emission
  * order is unchanged. */
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
 #include <sys/un.h>
 #endif
 
 double scr_dgram_unix_socket(void) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasi__)
   return -(double)ENOSYS;
 #else
   int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
@@ -3983,7 +3996,7 @@ double scr_dgram_unix_socket(void) {
 }
 
 double scr_dgram_unix_connect(double fd, ScrStr *path) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasi__)
   (void)fd;
   (void)path;
   return -(double)ENOSYS;
@@ -4003,7 +4016,7 @@ double scr_dgram_unix_connect(double fd, ScrStr *path) {
 }
 
 double scr_dgram_unix_send(double fd, ScrBytes *data) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasi__)
   (void)fd;
   (void)data;
   return -(double)ENOSYS;
@@ -4020,7 +4033,7 @@ double scr_dgram_unix_send(double fd, ScrBytes *data) {
 }
 
 double scr_dgram_unix_close(double fd) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasi__)
   (void)fd;
   return -(double)ENOSYS;
 #else
