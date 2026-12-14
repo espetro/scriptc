@@ -911,6 +911,12 @@ function prepareRound(
   // never a silent fallback. The attempts run in the round driver, after
   // this round's state is released (see prepareExecutableModule).
   if (fenceGrown === null) return { kind: "prepared", prepared, fence: null };
+  // A growth that names only packages this build already ran as islands
+  // asks for a build identical to the one that just compiled: the islands
+  // it would compile with are the ones it compiled with, and re-lowering
+  // the same program re-decides the same fences forever.
+  if (![...fenceGrown.keys()].some((name) => !lowerIslands.has(name)))
+    return { kind: "prepared", prepared, fence: null };
   const attempts = [fenceGrown];
   const sure = new Map(
     [...fenceGrown].filter(([name]) => lowerIslands.has(name) || fenceSure.has(name)),
