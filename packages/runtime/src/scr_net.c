@@ -1828,7 +1828,12 @@ void scr_net_sock_writev_native(ScrNetSocket *s, const ScrNetSlice *slices, size
   memset(&msg, 0, sizeof msg);
   msg.msg_iov = iov;
   msg.msg_iovlen = cnt;
-#if defined(MSG_NOSIGNAL)
+#if defined(__wasi__)
+  /* wasi-libc omits sendmsg/recvmsg (ancillary data has no meaning without
+   * fd-passing); writev is the identical syscall for this usage since the
+   * message carries only the iov array — no control data, no address. */
+  ssize_t sent = writev(s->fd, msg.msg_iov, (int)msg.msg_iovlen);
+#elif defined(MSG_NOSIGNAL)
   ssize_t sent = sendmsg(s->fd, &msg, MSG_NOSIGNAL);
 #else
   ssize_t sent = sendmsg(s->fd, &msg, 0);
@@ -5656,7 +5661,11 @@ static const char *scr_net_unix_reason(int err) {
 
 /* Fills a sockaddr_un for `path`; false (with errno set) when it does not
  * fit, which libuv reports as ENAMETOOLONG too. */
-#ifndef _WIN32
+#if defined(__wasi__)
+/* WASI has no UNIX-domain sockets (wasi-libc omits sockaddr_un itself):
+ * every unix-path operation fails ENOTSUP at its entry point below. The
+ * addr-filling helper does not exist — there is no type to fill. */
+#elif !defined(_WIN32)
 static bool scr_net_unix_addr(const ScrStr *path, struct sockaddr_un *sa) {
   memset(sa, 0, sizeof *sa);
   sa->sun_family = AF_UNIX;
@@ -5674,7 +5683,7 @@ static bool scr_net_unix_addr(const ScrStr *path, struct sockaddr_un *sa) {
  * connect usually settles at once; its failure is the deferred 'error'. */
 static void scr_net_sock_dial_unix(ScrNetSocket *s) {
   int err = ENOTSUP;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
   struct sockaddr_un sa;
   if (scr_net_unix_addr(s->unix_path, &sa)) {
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -5785,7 +5794,7 @@ static void scr_net_listen_path_impl(ScrNetServer *s, ScrStr *path /*borrowed*/,
     abort();
   }
   int err = ENOTSUP;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
   struct sockaddr_un sa;
   if (scr_net_unix_addr(path, &sa)) {
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -6972,12 +6981,17 @@ ScrDyn *scr_net_sock_address(ScrNetSocket *s) {
  * socket is left as it is, and a TLS socket throws Node's
  * ERR_INVALID_HANDLE_TYPE. +1: chaining. */
 static void scr_net_sock_reset_now(ScrNetSocket *s) {
+#if !defined(__wasi__)
   if (s->fd >= 0) {
     struct linger l;
     l.l_onoff = 1;
     l.l_linger = 0;
     setsockopt(s->fd, SOL_SOCKET, SO_LINGER, (const void *)&l, sizeof l);
   }
+#endif
+  /* wasi-libc omits SO_LINGER (a RST-on-close is not a wasi:sockets
+   * operation): the reset degrades to the plain close, the one behavior
+   * difference a WASI host cannot observe anyway. */
   scr_net_sock_destroy(s);
 }
 
@@ -8145,7 +8159,7 @@ static ScrDyn *scr_net_bound_new_pipe(const ScrDyn *options, const ScrDyn *path)
   int err = 0;
   size_t skip = abstract ? 1 : 0;
   if (p->len > skip && memchr(p->data + skip, '\0', p->len - skip) != NULL) err = EINVAL;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasi__)
   /* uv_pipe_bind's answers: a path longer than sun_path is EINVAL rather
    * than the kernel's ENAMETOOLONG, and an empty name is EINVAL on darwin
    * (bind(2) there says EACCES). Linux binds an empty name to an unnamed
