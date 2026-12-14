@@ -44,21 +44,6 @@ static void scr_events_oom(void) {
   abort();
 }
 
-#ifdef __wasi__
-/* The native child unit normally owns these generic Error-listener adapters.
- * WASI cannot spawn children and therefore does not link that unit, while
- * stdin's error event intentionally shares the same adapter ABI. */
-void scr_child_err_thunk0(ScrClosure *cb, ScrStr *msg) {
-  (void)msg;
-  ((void (*)(ScrClosure *))cb->fn)(cb);
-}
-
-void scr_child_err_thunk_error(ScrClosure *cb, ScrStr *msg) {
-  ScrError *error = scr_event_error_payload != NULL ? scr_error_retain(scr_event_error_payload)
-                                                    : scr_error_new(0 /* Error */, msg);
-  ((void (*)(ScrClosure *, ScrError *))cb->fn)(cb, error);
-}
-#endif
 
 /* ── process signal events (process.on(name, listener)) ─────────
  * Classic self-pipe integration: a watched signal's sigaction handler

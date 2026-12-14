@@ -283,3 +283,25 @@ void scr_closure_release(ScrClosure *c) {
 void scr_closure_trace_v(void *c, ScrTraceVisit visit, void *ctx) {
   scr_closure_trace(c, visit, ctx);
 }
+
+#ifdef __wasi__
+/* The native child unit normally owns these generic Error-listener adapters.
+ * WASI cannot spawn children and therefore does not link that unit — and the
+ * events unit's former copy is unreachable here: the events unit only links
+ * with process events or islands, while any error-listener in a plain socket
+ * program already needs the adapters. Closures are the unconditional home of
+ * listener machinery, so the fallback lives here. */
+/* The native child unit normally owns these generic Error-listener adapters.
+ * WASI cannot spawn children and therefore does not link that unit, while
+ * stdin's error event intentionally shares the same adapter ABI. */
+void scr_child_err_thunk0(ScrClosure *cb, ScrStr *msg) {
+  (void)msg;
+  ((void (*)(ScrClosure *))cb->fn)(cb);
+}
+
+void scr_child_err_thunk_error(ScrClosure *cb, ScrStr *msg) {
+  ScrError *error = scr_event_error_payload != NULL ? scr_error_retain(scr_event_error_payload)
+                                                    : scr_error_new(0 /* Error */, msg);
+  ((void (*)(ScrClosure *, ScrError *))cb->fn)(cb, error);
+}
+#endif
