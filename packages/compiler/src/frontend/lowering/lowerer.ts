@@ -21048,7 +21048,7 @@ export class Lowerer {
     // so the two crossings can never disagree about what converts;
     // everything else keeps requireExactShape's SC1100 fence.
     if (expr.type.kind === "dyn" && expected.kind !== "dyn") {
-      noteUntypedStreamFlow(this, expected);
+      noteUntypedStreamFlow(this, expected, expr.loc);
       // `[EventEmitter]` in JavaScript builds an untyped array of the
       // untyped constructor, which a typed array of the class cannot
       // hold: no class check admits that constructor.
