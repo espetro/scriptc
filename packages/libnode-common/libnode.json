@@ -2,15 +2,26 @@
   "nodeVersion": "24.22.3",
   "tarballSha256": "48ca3aa8a9b02133356922ef4fc80200e00598c80a4ef446f7c39a459222593d",
   "moduleVersion": 137,
-  "configureFlags": ["--shared", "--ninja"],
-  "linuxConfigureFlags": ["--partly-static"],
+  "configureFlags": [
+    "--shared",
+    "--ninja"
+  ],
+  "linuxConfigureFlags": [
+    "--partly-static"
+  ],
   "linuxCompileFlags": [
-    "-fno-semantic-interposition",
     "-fvisibility=hidden",
     "-fvisibility-inlines-hidden"
   ],
-  "linuxLinkFlags": ["-Wl,-Bsymbolic-functions", "-Wl,--gc-sections"],
-  "darwinCompileFlags": ["-fvisibility=hidden", "-fvisibility-inlines-hidden"],
-  "darwinLinkFlags": ["-Wl,-dead_strip"],
+  "linuxLinkFlags": [
+    "-Wl,--gc-sections"
+  ],
+  "darwinCompileFlags": [
+    "-fvisibility=hidden",
+    "-fvisibility-inlines-hidden"
+  ],
+  "darwinLinkFlags": [
+    "-Wl,-dead_strip"
+  ],
   "icu": "full"
 }
