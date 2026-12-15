@@ -114,9 +114,7 @@ describe("R2 object-model markers", () => {
     expect(markers("const d = { __proto__: null };")).toEqual([]);
     // A target rooted at a builtin mutates the runtime's own objects: that
     // patch must behave the way the island answers.
-    expect(markers("Object.setPrototypeOf(Array.prototype, x);")).toEqual([
-      "R2.2 prototype-write",
-    ]);
+    expect(markers("Object.setPrototypeOf(Array.prototype, x);")).toEqual(["R2.2 prototype-write"]);
     expect(markers("Object.setPrototypeOf(Array, x);")).toEqual(["R2.2 prototype-write"]);
   });
 

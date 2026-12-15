@@ -127,9 +127,7 @@ export function lowerOptionalEnvOption(
   // once into a hidden local that `snapshot` fills: the caller emits it as
   // an evaluation step where the env member sits, ahead of both reads.
   const slot = pure ? null : lowerer.declareHiddenLocal("%envSnapshot", lowered.type, true);
-  const value: IrExpr = pure
-    ? lowered
-    : varRef(slot!.id, lowered.type, loc);
+  const value: IrExpr = pure ? lowered : varRef(slot!.id, lowered.type, loc);
   const snapshot: IrExpr | undefined = pure
     ? undefined
     : { kind: "assignExpr", localId: slot!.id, value: lowered, type: lowered.type, loc };
