@@ -504,7 +504,10 @@ declare module "http2" {
     peerMaxConcurrentStreams?: number;
     settings?: Settings;
     selectPadding?: (frameLen: number, maxFrameLen: number) => number;
-    createConnection?: (authority: import("url").URL, option: SessionOptions) => import("stream").Duplex;
+    createConnection?: (
+      authority: import("url").URL,
+      option: SessionOptions,
+    ) => import("stream").Duplex;
   }
 
   /** The http2 module's own header shapes: pure index-signature records

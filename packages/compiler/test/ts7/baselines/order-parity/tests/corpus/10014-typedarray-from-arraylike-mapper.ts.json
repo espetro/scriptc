@@ -1,0 +1,6 @@
+{
+ "order": [
+  "<repo>/tests/corpus/10014-typedarray-from-arraylike-mapper.ts"
+ ],
+ "diags": []
+}

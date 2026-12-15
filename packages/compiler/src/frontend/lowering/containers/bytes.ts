@@ -1001,7 +1001,13 @@ export function lowerBytesStaticCall(
                   else_: [
                     {
                       kind: "exprStmt",
-                      expr: nodeThrowExpr(1, "", "TypedArray.from mapper is not a function", DYN, loc),
+                      expr: nodeThrowExpr(
+                        1,
+                        "",
+                        "TypedArray.from mapper is not a function",
+                        DYN,
+                        loc,
+                      ),
                       loc,
                     },
                   ],
