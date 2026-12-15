@@ -2239,13 +2239,17 @@ static bool ni_temporary_root(void) {
 /* ── Node's compile cache ─────────────────────────────────────────────── */
 
 /* Node keeps the bytecode V8 compiled for each module it loads in a
- * directory (module.enableCompileCache), named by the module's path and
- * checked against its source, so a later start compiles nothing an earlier
- * one compiled. Every program with an island module tree gets one beside
- * the tree, named by it: <islands directory>/<tree name>.compile-cache. A
- * rebuilt program has another tree, another path for every module and
- * another directory, so it never reads an older build's entries, and a
- * tree's cache can be removed with the tree.
+ * directory (module.enableCompileCache), checked against its source, so a
+ * later start compiles nothing an earlier one compiled. Every program with
+ * an island module tree gets one beside the tree, named by it: <islands
+ * directory>/<tree name>.compile-cache. The bootstrap asks Node for
+ * portable entries, whose keys are relative to the cache directory; because
+ * that directory is always this tree's sibling, the keys carry across homes
+ * and install prefixes, and a package can seed them. A Node without portable
+ * entries falls back to absolute-path keys for the same directory. A rebuilt
+ * program has another tree, another path for every module and another
+ * directory, so it never reads an older build's entries, and a tree's cache
+ * can be removed with the tree.
  *
  * Node checks nothing about the directory: it creates what is missing with
  * mode 0777 and loads any entry it finds whose CRC-32 sums agree, and an
