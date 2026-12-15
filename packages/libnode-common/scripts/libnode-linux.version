@@ -18,5 +18,6 @@ SCRIPTC_LIBNODE_1 {
     napi_*;
     node_api_*;
     uv_*;
+    scriptc_node_island_set_thread_stack_start;
   local: *;
 };
