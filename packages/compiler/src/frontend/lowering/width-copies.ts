@@ -421,35 +421,28 @@ export function viewObservedRecordCopies(lowerer: Lowerer, functions: IrFunction
   // pairs are settled together.
   const observed = survivingPairs(lowerer, functions, candidates);
   if (observed.size === 0) return 0;
-  const viewCalls: IrExpr[] = [];
-  const viewTargets: IrType[] = [];
+  const views = new Map<IrExpr, IrType>();
   for (const site of sites) {
     if (site.call === undefined || !site.aliasable) continue;
     if (!observed.has(pairOf(site))) continue;
-    const call: IrExpr = site.call;
-    viewCalls.push(call);
-    viewTargets.push(site.to);
+    views.set(site.call, site.to);
   }
-  if (viewCalls.length === 0) return 0;
+  if (views.size === 0) return 0;
   let rewritten = 0;
   for (const fn of functions) {
     if (helpers.has(fn.name)) continue;
     fn.body = transformStmtList(fn.body, {
       stmt: (stmt) => stmt,
       expr: (expr) => {
-        // The rewrite list holds the copy-helper calls this pass rewrites
-        // and is probed with every expression of the program. Compare object
-        // identity directly: a missing native Map read reaches the checked
-        // return conversion as null, and almost every probe here misses.
-        if (expr.kind !== "call") return expr;
-        let target: IrType | null = null;
-        for (let index = 0; index < viewCalls.length; index++) {
-          if (viewCalls[index]! === expr) {
-            target = viewTargets[index]!;
-            break;
-          }
-        }
-        if (target === null) return expr;
+        // The map holds the copy-helper calls this pass rewrites and is
+        // probed with every expression of the program: the probe is an
+        // identity lookup, not a claim that the expression is a call. It
+        // reads through the expression's own union type and tests the
+        // discriminant; an asserted subtype here would be a checked
+        // conversion in the native compiler, which throws for the other arms
+        // the probe visits.
+        const target = views.get(expr);
+        if (target === undefined || expr.kind !== "call") return expr;
         rewritten++;
         const call = expr;
         return {
