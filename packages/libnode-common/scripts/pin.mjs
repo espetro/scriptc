@@ -21,7 +21,7 @@ export { LIBNODE_PACK_SCHEMA, bridgeAbi } from "../build-pack.mjs";
 
 /** Bump to invalidate every cached libnode build (a change to how the
  * library is built or staged that the pin does not capture). */
-const BUILD_RECIPE = 2;
+const BUILD_RECIPE = 3;
 
 /**
  * @typedef {{
