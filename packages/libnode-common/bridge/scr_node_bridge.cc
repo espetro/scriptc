@@ -295,6 +295,15 @@ char *Start(const ScrNodeBridgeHost *host, const char *bootstrap, const char *ar
     for (const std::string &error : result->errors()) message += ": " + error;
     return Copy(message, nullptr);
   }
+  // Embedded programs opt into V8 heap tuning without inheriting process-wide NODE_OPTIONS.
+  if (const char *semi_space = getenv("SCRIPTC_NODE_MAX_SEMI_SPACE_SIZE")) {
+    char *end = nullptr;
+    const long value = std::strtol(semi_space, &end, 10);
+    if (*semi_space != '\0' && *end == '\0' && value > 0 && value <= 1024) {
+      const std::string flag = std::string("--max-semi-space-size=") + semi_space;
+      v8::V8::SetFlagsFromString(flag.c_str(), flag.size());
+    }
+  }
   // node::Start defaults v8_thread_pool_size to 4.
   g_platform = node::MultiIsolatePlatform::Create(4);
   v8::V8::InitializePlatform(g_platform.get());
