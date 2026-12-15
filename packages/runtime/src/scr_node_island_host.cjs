@@ -38,7 +38,16 @@ const nativeHost = globalThis.__scriptcNodeIslandHost;
 // running has its start behind it, by a timer that keeps no program alive.
 const compileCache = globalThis.__scriptcNodeIslandCompileCache;
 delete globalThis.__scriptcNodeIslandCompileCache;
-if (typeof compileCache === "string") enableCompileCache(compileCache);
+if (typeof compileCache === "string") {
+  // Portable entries key modules relative to the cache directory. The island
+  // cache is always a sibling of its content-named tree, so those keys carry
+  // across homes and install prefixes; a packaged tree can seed them.
+  try {
+    enableCompileCache({ directory: compileCache, portable: true });
+  } catch {
+    enableCompileCache(compileCache);
+  }
+}
 if (getCompileCacheDir() !== undefined) timers.setTimeout(() => flushCompileCache(), 1000).unref();
 
 // The process state the program already has (scr_node_island.c prefixes
