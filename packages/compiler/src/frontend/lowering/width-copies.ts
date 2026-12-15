@@ -421,27 +421,35 @@ export function viewObservedRecordCopies(lowerer: Lowerer, functions: IrFunction
   // pairs are settled together.
   const observed = survivingPairs(lowerer, functions, candidates);
   if (observed.size === 0) return 0;
-  const views = new Map<IrExpr, IrType>();
+  const viewCalls: IrExpr[] = [];
+  const viewTargets: IrType[] = [];
   for (const site of sites) {
     if (site.call === undefined || !site.aliasable) continue;
     if (!observed.has(pairOf(site))) continue;
-    views.set(site.call, site.to);
+    const call: IrExpr = site.call;
+    viewCalls.push(call);
+    viewTargets.push(site.to);
   }
-  if (views.size === 0) return 0;
+  if (viewCalls.length === 0) return 0;
   let rewritten = 0;
   for (const fn of functions) {
     if (helpers.has(fn.name)) continue;
     fn.body = transformStmtList(fn.body, {
       stmt: (stmt) => stmt,
       expr: (expr) => {
-        // The map holds the copy-helper calls this pass rewrites and is
-        // probed with every expression of the program. Test the discriminant
-        // before the lookup: the probe is an identity lookup, not a claim
-        // that the expression is a call. Ask `has` first because a native
-        // Map's missing `get` reaches the checked return conversion as null.
-        if (expr.kind !== "call" || !views.has(expr)) return expr;
-        const target = views.get(expr);
-        if (target === undefined) return expr;
+        // The rewrite list holds the copy-helper calls this pass rewrites
+        // and is probed with every expression of the program. Compare object
+        // identity directly: a missing native Map read reaches the checked
+        // return conversion as null, and almost every probe here misses.
+        if (expr.kind !== "call") return expr;
+        let target: IrType | null = null;
+        for (let index = 0; index < viewCalls.length; index++) {
+          if (viewCalls[index]! === expr) {
+            target = viewTargets[index]!;
+            break;
+          }
+        }
+        if (target === null) return expr;
         rewritten++;
         const call = expr;
         return {
