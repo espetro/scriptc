@@ -3422,8 +3422,12 @@ function fileReplacesCjsExports7(sf: ts.SourceFile): boolean {
  * cost of the shape. Memoized per node. */
 const cjsExportMemo7 = new WeakMap<ts.Statement, ReturnType<typeof cjsExportAssignmentOfImpl>>();
 export function cjsExportAssignmentOf(stmt: ts.Statement) {
-  if (!cjsExportMemo7.has(stmt)) cjsExportMemo7.set(stmt, cjsExportAssignmentOfImpl(stmt));
-  return cjsExportMemo7.get(stmt)!;
+  let classified = cjsExportMemo7.get(stmt);
+  if (classified === undefined) {
+    classified = cjsExportAssignmentOfImpl(stmt);
+    cjsExportMemo7.set(stmt, classified);
+  }
+  return classified;
 }
 
 /** Positional facts of a file's export-assignment statements, scanned once
