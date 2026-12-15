@@ -435,13 +435,14 @@ export function viewObservedRecordCopies(lowerer: Lowerer, functions: IrFunction
       stmt: (stmt) => stmt,
       expr: (expr) => {
         // The map holds the copy-helper calls this pass rewrites and is
-        // probed with every expression of the program. Test the discriminant
-        // before the lookup: the probe is an identity lookup, not a claim
-        // that the expression is a call. Ask `has` first because a native
-        // Map's missing `get` reaches the checked return conversion as null.
-        if (expr.kind !== "call" || !views.has(expr)) return expr;
+        // probed with every expression of the program: the probe is an
+        // identity lookup, not a claim that the expression is a call. It
+        // reads through the expression's own union type and tests the
+        // discriminant; an asserted subtype here would be a checked
+        // conversion in the native compiler, which throws for the other arms
+        // the probe visits.
         const target = views.get(expr);
-        if (target === undefined) return expr;
+        if (target === undefined || expr.kind !== "call") return expr;
         rewritten++;
         const call = expr;
         return {
