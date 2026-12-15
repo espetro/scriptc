@@ -155,6 +155,25 @@ function patchEmbedderSnapshotDataVisibility(tree) {
   );
 }
 
+/** Lets the bridge give V8 the runtime stack that Node island calls run on.
+ * Hidden/Bsymbolic libnode binds v8::base::Stack internally, so symbol
+ * interposition cannot correct that answer there. */
+function patchNodeIslandStackStart(tree) {
+  const source = join(tree, "deps", "v8", "src", "base", "platform", "platform.cc");
+  const text = readFileSync(source, "utf8");
+  if (text.includes("scriptc_node_island_set_thread_stack_start")) return;
+  const anchor =
+    "// static\nStack::StackSlot Stack::GetStackStart() { return GetStackStartUnchecked(); }\n";
+  if (!text.includes(anchor)) throw new Error(`v8::base::Stack definition not found in ${source}`);
+  writeFileSync(
+    source,
+    text.replace(
+      anchor,
+      `${anchor}\nextern "C" V8_BASE_EXPORT void\nscriptc_node_island_set_thread_stack_start(void* stack_start) {\n  thread_stack_start = stack_start;\n}\n`,
+    ),
+  );
+}
+
 /** Configures and builds libnode in `tree`, then stages it into `stage`. */
 function buildLibnode(tree, stage, platform, pin) {
   const { os } = platformInfo(platform);
@@ -162,6 +181,7 @@ function buildLibnode(tree, stage, platform, pin) {
     throw new Error(`${tree} is Node ${sourceVersion(tree)}, the pin is ${pin.nodeVersion}`);
   }
   patchEmbedderSnapshotDataVisibility(tree);
+  patchNodeIslandStackStart(tree);
   const flags = configureFlagsFor(platform, pin);
   const python = process.env.PYTHON ?? "python3";
   // An earlier tree configured with exactly these flags is reused as is, so

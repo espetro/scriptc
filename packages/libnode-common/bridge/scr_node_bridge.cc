@@ -276,6 +276,17 @@ char *Start(const ScrNodeBridgeHost *host, const char *bootstrap, const char *ar
   Dl_info info;
   if (dladdr(reinterpret_cast<void *>(&napi_create_function), &info) && info.dli_fname)
     dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL);
+  // A patched libnode takes the island stack answer directly. Optimized
+  // builds bind v8::base::Stack internally, defeating the interposition at
+  // the end of this file; the setter must run before V8 first caches the
+  // pthread stack for this thread.
+  using SetThreadStackStart = void (*)(void *);
+  const auto setThreadStackStart = reinterpret_cast<SetThreadStackStart>(
+      dlsym(RTLD_DEFAULT, "scriptc_node_island_set_thread_stack_start"));
+  if (setThreadStackStart != nullptr) {
+    const uintptr_t start = HostStackStart();
+    if (start != 0) setThreadStackStart(reinterpret_cast<void *>(start));
+  }
   KeepOpenSSLAtExit();
   std::vector<std::string> args = {argv0};
   // The program is not a node process: NODE_OPTIONS from its environment
