@@ -6,6 +6,9 @@ name: Repack t3 libnode bridges
 # native runner. This avoids rebuilding Node for every runtime patch.
 
 on:
+  push:
+    branches:
+      - release/v0.6.0-t3
   workflow_dispatch:
     inputs:
       ref:
