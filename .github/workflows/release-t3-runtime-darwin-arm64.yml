@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - release/v0.6.0-t3
+    paths:
+      - .github/workflows/release-t3-runtime-darwin-arm64.yml
+      - packages/runtime/**
+      - packages/runtime-darwin-arm64/**
   workflow_dispatch:
 
 permissions:

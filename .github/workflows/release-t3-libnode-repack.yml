@@ -9,6 +9,10 @@ on:
   push:
     branches:
       - release/v0.6.0-t3
+    paths:
+      - .github/workflows/release-t3-libnode-repack.yml
+      - packages/libnode-common/scripts/repack-bridge.mjs
+      - packages/libnode-common/bridge/**
   workflow_dispatch:
     inputs:
       ref:
@@ -52,20 +56,37 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
       - name: Download the prior libnode library
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: libnode-${{ matrix.platform }}
-          repository: espetro/scriptc
-          run-id: ${{ inputs.source_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: prior-pack
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49678804724' }}
+          ARTIFACT_NAME: libnode-${{ matrix.platform }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { writeFileSync } from "node:fs";
+          const headers = { authorization: `Bearer ${process.env.GH_TOKEN}` };
+          const listUrl = `https://api.github.com/repos/espetro/scriptc/actions/runs/${process.env.SOURCE_RUN_ID}/artifacts?per_page=100`;
+          const list = await (await fetch(listUrl, { headers })).json();
+          const artifact = list.artifacts?.find((entry) => entry.name === process.env.ARTIFACT_NAME);
+          if (!artifact) throw new Error(`${process.env.ARTIFACT_NAME} not found in run ${process.env.SOURCE_RUN_ID}`);
+          const archiveUrl = `https://api.github.com/repos/espetro/scriptc/actions/artifacts/${artifact.id}/zip`;
+          const redirect = await fetch(archiveUrl, { headers, redirect: "manual" });
+          const location = redirect.headers.get("location");
+          if (!location) throw new Error(`artifact download did not redirect: ${redirect.status}`);
+          const archive = await fetch(location);
+          if (!archive.ok) throw new Error(`artifact download failed: ${archive.status}`);
+          writeFileSync("prior-pack.zip", Buffer.from(await archive.arrayBuffer()));
+          EOF
+          mkdir -p prior-pack
+          unzip -q prior-pack.zip -d prior-pack
+          test -f prior-pack/manifest.json
 
       - name: Download the pinned Node headers
         shell: bash
