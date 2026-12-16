@@ -1,0 +1,107 @@
+name: Build t3 runtime packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to build; empty builds the workflow's branch head
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-t3-runtime-packs-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: Runtime pack (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            runtime: runtime-linux-x64-gnu
+            compiler_asset: scriptc-0.6.0-linux-x64-gnu.tar.gz
+            use_zig: true
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            runtime: runtime-linux-arm64-gnu
+            compiler_asset: scriptc-0.6.0-linux-arm64-gnu.tar.gz
+            use_zig: true
+          - platform: darwin-arm64
+            runner: macos-15
+            runtime: runtime-darwin-arm64
+            compiler_asset: scriptc-0.6.0-darwin-arm64.tar.gz
+            use_zig: false
+          - platform: darwin-x64
+            runner: macos-15-intel
+            runtime: runtime-darwin-x64
+            compiler_asset: scriptc-0.6.0-darwin-x64.tar.gz
+            use_zig: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - uses: ./.github/actions/zig
+        if: matrix.use_zig
+      - name: Install LLVM object tools (Linux)
+        if: matrix.use_zig
+        shell: bash
+        run: |
+          if ! command -v llvm-objcopy >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes llvm
+          fi
+      - name: Install LLVM (macOS)
+        if: matrix.use_zig == false
+        shell: bash
+        run: |
+          brew install llvm@22
+          llvm_prefix=$(brew --prefix llvm@22)
+          echo "$llvm_prefix/bin" >> "$GITHUB_PATH"
+      - name: Download the upstream code generator
+        shell: bash
+        env:
+          ASSET: ${{ matrix.compiler_asset }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/scriptc-upstream"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/scriptc.tar.gz" \
+            "https://github.com/vercel-labs/scriptc/releases/download/v0.6.0/$ASSET"
+          tar -xzf "$RUNNER_TEMP/scriptc.tar.gz" -C "$RUNNER_TEMP/scriptc-upstream"
+          helper="$RUNNER_TEMP/scriptc-upstream/lib/llvm/bin/scriptc-llvm-codegen"
+          chmod 755 "$helper"
+          "$helper" version --format=json | head -c 300; echo
+          echo "SCRIPTC_LLVM_CODEGEN=$helper" >> "$GITHUB_ENV"
+      - name: Build the runtime pack
+        shell: bash
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+          USE_ZIG: ${{ matrix.use_zig }}
+        run: |
+          if [ "$USE_ZIG" = true ]; then
+            export CC=zig AR=zig
+          else
+            export CC=clang AR=llvm-ar
+          fi
+          node "packages/$RUNTIME/scripts/build.mjs"
+          node "packages/$RUNTIME/scripts/verify.mjs"
+      - name: Archive the runtime pack
+        shell: bash
+        env:
+          RUNTIME: ${{ matrix.runtime }}
+        run: tar -czf "runtime-pack-${{ matrix.platform }}.tar.gz" "packages/$RUNTIME"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: t3-runtime-${{ matrix.platform }}
+          path: runtime-pack-${{ matrix.platform }}.tar.gz
+          retention-days: 30
+          if-no-files-found: error
