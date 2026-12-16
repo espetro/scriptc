@@ -15,10 +15,10 @@ permissions:
 jobs:
   darwin-arm64:
     name: darwin-arm64 runtime and libnode
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
-      SCRIPTC_LIBNODE_TOOLCHAIN: macos-15-xcode-clang
+      SCRIPTC_LIBNODE_TOOLCHAIN: macos-26-xcode-clang
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
