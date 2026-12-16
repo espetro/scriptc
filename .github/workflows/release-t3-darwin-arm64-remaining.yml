@@ -1,0 +1,125 @@
+name: Build remaining t3 darwin-arm64 artifacts
+
+on:
+  push:
+    branches:
+      - release/v0.6.0-t3
+    paths:
+      - .github/workflows/release-t3-darwin-arm64-remaining.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  darwin-arm64:
+    name: darwin-arm64 runtime and libnode
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      SCRIPTC_LIBNODE_TOOLCHAIN: macos-15-xcode-clang
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Download the prior libnode library
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49678804724' }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { writeFileSync } from "node:fs";
+          const headers = { authorization: `Bearer ${process.env.GH_TOKEN}` };
+          const listUrl = `https://api.github.com/repos/espetro/scriptc/actions/runs/${process.env.SOURCE_RUN_ID}/artifacts?per_page=100`;
+          const list = await (await fetch(listUrl, { headers })).json();
+          const artifact = list.artifacts?.find((entry) => entry.name === "libnode-darwin-arm64");
+          if (!artifact) throw new Error(`libnode-darwin-arm64 not found in run ${process.env.SOURCE_RUN_ID}`);
+          const archiveUrl = `https://api.github.com/repos/espetro/scriptc/actions/artifacts/${artifact.id}/zip`;
+          const redirect = await fetch(archiveUrl, { headers, redirect: "manual" });
+          const location = redirect.headers.get("location");
+          if (!location) throw new Error(`artifact download did not redirect: ${redirect.status}`);
+          const archive = await fetch(location);
+          if (!archive.ok) throw new Error(`artifact download failed: ${archive.status}`);
+          writeFileSync("prior-pack.zip", Buffer.from(await archive.arrayBuffer()));
+          EOF
+          mkdir -p prior-pack
+          unzip -q prior-pack.zip -d prior-pack
+          test -f prior-pack/manifest.json
+
+      - name: Download the pinned Node headers
+        shell: bash
+        run: |
+          node_version=$(node -p "require('./packages/libnode-common/libnode.json').nodeVersion")
+          curl -fsSL --retry 3 \
+            "https://nodejs.org/dist/v${node_version}/node-v${node_version}-headers.tar.gz" \
+            -o "$RUNNER_TEMP/node-headers.tar.gz"
+          mkdir -p headers
+          tar -xzf "$RUNNER_TEMP/node-headers.tar.gz" -C headers --strip-components=1
+          test -f headers/include/node/node.h
+
+      - name: Repack the libnode bridge
+        shell: bash
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          node packages/libnode-common/scripts/repack-bridge.mjs \
+            --platform darwin-arm64 \
+            --prior prior-pack \
+            --headers headers/include/node
+          node packages/libnode-common/scripts/verify.mjs packages/libnode-darwin-arm64
+          node packages/libnode-common/scripts/smoke.mjs --platform darwin-arm64
+
+      - name: Upload the libnode pack
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: libnode-darwin-arm64
+          path: |
+            packages/libnode-darwin-arm64
+            !packages/libnode-darwin-arm64/scripts
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Install LLVM
+        shell: bash
+        run: |
+          brew install llvm@22
+          llvm_prefix=$(brew --prefix llvm@22)
+          echo "$llvm_prefix/bin" >> "$GITHUB_PATH"
+
+      - name: Download the upstream code generator
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/scriptc-upstream"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/scriptc.tar.gz" \
+            "https://github.com/vercel-labs/scriptc/releases/download/v0.6.0/scriptc-0.6.0-darwin-arm64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/scriptc.tar.gz" -C "$RUNNER_TEMP/scriptc-upstream"
+          helper="$RUNNER_TEMP/scriptc-upstream/lib/llvm/bin/scriptc-llvm-codegen"
+          chmod 755 "$helper"
+          "$helper" version --format=json | head -c 300; echo
+          echo "SCRIPTC_LLVM_CODEGEN=$helper" >> "$GITHUB_ENV"
+
+      - name: Build the runtime pack
+        shell: bash
+        run: |
+          export CC=clang AR=llvm-ar
+          node packages/runtime-darwin-arm64/scripts/build.mjs
+          node packages/runtime-darwin-arm64/scripts/verify.mjs
+
+      - name: Archive the runtime pack
+        shell: bash
+        run: tar -czf runtime-pack-darwin-arm64.tar.gz packages/runtime-darwin-arm64
+
+      - name: Upload the runtime pack
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: t3-runtime-darwin-arm64
+          path: runtime-pack-darwin-arm64.tar.gz
+          retention-days: 30
+          if-no-files-found: error
