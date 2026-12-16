@@ -1,9 +1,6 @@
 name: Build t3 runtime packs
 
 on:
-  push:
-    branches:
-      - release/v0.6.0-t3
   workflow_dispatch:
     inputs:
       ref:
