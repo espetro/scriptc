@@ -53,7 +53,10 @@ function sha256Hex(text) {
 }
 
 /** Compiles and runs the smoke test; returns its stdout and stderr. */
-export function runSmoke(pack, cc = process.env.CC ?? (process.platform === "win32" ? "cl.exe" : "cc")) {
+export function runSmoke(
+  pack,
+  cc = process.env.CC ?? (process.platform === "win32" ? "cl.exe" : "cc"),
+) {
   const work = mkdtempSync(join(tmpdir(), "scriptc-libnode-smoke-"));
   try {
     const binary = join(work, process.platform === "win32" ? "smoke.exe" : "smoke");
@@ -73,7 +76,9 @@ export function runSmoke(pack, cc = process.env.CC ?? (process.platform === "win
           ]
         : [
             "-std=c11",
-            ...(process.platform === "linux" ? ["-D_POSIX_C_SOURCE=200809L", "-D_DEFAULT_SOURCE"] : []),
+            ...(process.platform === "linux"
+              ? ["-D_POSIX_C_SOURCE=200809L", "-D_DEFAULT_SOURCE"]
+              : []),
             "-O2",
             "-Wall",
             "-Werror",

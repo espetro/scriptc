@@ -221,7 +221,10 @@ export function buildPack(options) {
   const bridge = join(out, bridgeName());
   const importLib =
     process.platform === "win32"
-      ? join(dirname(resolve(options.libnode)), basename(options.libnode).replace(/\.dll$/i, ".lib"))
+      ? join(
+          dirname(resolve(options.libnode)),
+          basename(options.libnode).replace(/\.dll$/i, ".lib"),
+        )
       : undefined;
   buildBridge({ headers, libnode, out: bridge, cxx: options.cxx, importLib });
   if (options.license) copyFileSync(options.license, join(out, "LICENSE"));

@@ -92,10 +92,17 @@ async function fetchSource(cacheRoot, pin) {
     throw new Error(`${name}.tar.xz has SHA-256 ${actual}, expected ${pin.tarballSha256}`);
   }
   rmSync(tree, { recursive: true, force: true });
-  // --force-local: without it tar reads the drive-letter colon in a Windows
-  // path (D:\...) as a remote host and fails extraction.
+  // Git Bash's GNU tar neither reads drive-letter paths (D:\...) nor treats
+  // their colon as local without --force-local; pass MSYS-style /d/... paths.
+  const msys = (path) =>
+    path
+      .replace(/^([A-Za-z]):[\\/]/, (_, drive) => `/${drive.toLowerCase()}/`)
+      .replaceAll("\\", "/");
   const tarArgs = process.platform === "win32" ? ["--force-local"] : [];
-  run("tar", [...tarArgs, "-xJf", tarball, "-C", join(cacheRoot, "src")]);
+  const tarballArg = process.platform === "win32" ? msys(tarball) : tarball;
+  const destArg =
+    process.platform === "win32" ? msys(join(cacheRoot, "src")) : join(cacheRoot, "src");
+  run("tar", [...tarArgs, "-xJf", tarballArg, "-C", destArg]);
   return tree;
 }
 
