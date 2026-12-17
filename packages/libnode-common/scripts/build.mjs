@@ -188,20 +188,23 @@ function patchNodeIslandStackStart(tree) {
  * the WriteBarrier entry flag, so /OPT:REF dead-strips their objects from a
  * Windows libnode.dll even though the classes are dllexport-marked (the
  * published metacall build lacks both, and the bridge links them directly).
- * Anchoring the symbols in platform.cc - always linked - keeps them in the
- * DLL. POSIX builds export them already; the hooks compile to Windows-only
- * definitions. */
+ * Anchoring the symbols in node.cc keeps them in the DLL. The anchor cannot
+ * live in v8_libbase (platform.cc): the host tools torque and
+ * bytecode_builtins_list_generator link v8_libbase without cppgc, so the
+ * references break their links - node.cc compiles only into node.exe and
+ * libnode.dll, which link all of v8. POSIX builds export the symbols
+ * already; the hooks compile to Windows-only definitions. */
 function patchCppgcBridgeExports(tree) {
-  const source = join(tree, "deps", "v8", "src", "base", "platform", "platform.cc");
+  const source = join(tree, "src", "node.cc");
   const text = readFileSync(source, "utf8");
   if (text.includes("scriptc_cppgc_write_barrier_enabled")) return;
-  const anchor = '#include "src/base/platform/platform.h"\n';
-  if (!text.includes(anchor)) throw new Error(`platform.cc include block not found in ${source}`);
+  const anchor = '#include "cppgc/platform.h"\n';
+  if (!text.includes(anchor)) throw new Error(`cppgc include not found in ${source}`);
   writeFileSync(
     source,
     text.replace(
       anchor,
-      `${anchor}\n#ifdef _WIN32\n#include "include/cppgc/heap-state.h"\n#include "include/cppgc/internal/write-barrier.h"\n\nextern "C" __declspec(dllexport) void* const scriptc_cppgc_is_marking_address =\n    reinterpret_cast<void*>(&cppgc::subtle::HeapState::IsMarking);\n\nextern "C" __declspec(dllexport) int\nscriptc_cppgc_write_barrier_enabled(void) {\n  return cppgc::internal::WriteBarrier::IsEnabled() ? 1 : 0;\n}\n#endif\n`,
+      `${anchor}\n#ifdef _WIN32\n#include "cppgc/heap-state.h"\n#include "cppgc/internal/write-barrier.h"\n\nextern "C" __declspec(dllexport) void* const scriptc_cppgc_is_marking_address =\n    reinterpret_cast<void*>(&cppgc::subtle::HeapState::IsMarking);\n\nextern "C" __declspec(dllexport) int\nscriptc_cppgc_write_barrier_enabled(void) {\n  return cppgc::internal::WriteBarrier::IsEnabled() ? 1 : 0;\n}\n#endif\n`,
     ),
   );
 }
