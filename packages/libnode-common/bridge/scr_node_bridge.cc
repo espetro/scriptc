@@ -1395,13 +1395,16 @@ Local<Value> BigIntFromText(Local<Context> context, const char *p, size_t n) {
   if (i < n && p[i] == '-') { sign = 1; i++; }
   std::vector<uint64_t> words(1, 0);
   for (; i < n; i++) {
-    unsigned __int128 carry = static_cast<unsigned>(p[i] - '0');
+    // 32-bit split instead of unsigned __int128, which MSVC does not have.
+    // Exact for any carry: lo and hi stay below 2^37.
+    uint64_t carry = static_cast<unsigned>(p[i] - '0');
     for (uint64_t &w : words) {
-      unsigned __int128 v = static_cast<unsigned __int128>(w) * 10 + carry;
-      w = static_cast<uint64_t>(v);
-      carry = v >> 64;
+      uint64_t lo = static_cast<uint64_t>(static_cast<uint32_t>(w)) * 10 + carry;
+      uint64_t hi = (w >> 32) * 10 + (lo >> 32);
+      w = (hi << 32) | static_cast<uint32_t>(lo);
+      carry = hi >> 32;
     }
-    if (carry != 0) words.push_back(static_cast<uint64_t>(carry));
+    if (carry != 0) words.push_back(carry);
   }
   return v8::BigInt::NewFromWords(context, sign, static_cast<int>(words.size()), words.data())
       .ToLocalChecked();
