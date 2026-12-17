@@ -184,6 +184,28 @@ function patchNodeIslandStackStart(tree) {
   );
 }
 
+/** Nothing inside libnode references cppgc::subtle::HeapState::IsMarking or
+ * the WriteBarrier entry flag, so /OPT:REF dead-strips their objects from a
+ * Windows libnode.dll even though the classes are dllexport-marked (the
+ * published metacall build lacks both, and the bridge links them directly).
+ * Anchoring the symbols in platform.cc - always linked - keeps them in the
+ * DLL. POSIX builds export them already; the hooks compile to Windows-only
+ * definitions. */
+function patchCppgcBridgeExports(tree) {
+  const source = join(tree, "deps", "v8", "src", "base", "platform", "platform.cc");
+  const text = readFileSync(source, "utf8");
+  if (text.includes("scriptc_cppgc_write_barrier_enabled")) return;
+  const anchor = '#include "src/base/platform/platform.h"\n';
+  if (!text.includes(anchor)) throw new Error(`platform.cc include block not found in ${source}`);
+  writeFileSync(
+    source,
+    text.replace(
+      anchor,
+      `${anchor}\n#ifdef _WIN32\n#include "include/cppgc/heap-state.h"\n#include "include/cppgc/internal/write-barrier.h"\n\nextern "C" __declspec(dllexport) void* const scriptc_cppgc_is_marking_address =\n    reinterpret_cast<void*>(&cppgc::subtle::HeapState::IsMarking);\n\nextern "C" __declspec(dllexport) int\nscriptc_cppgc_write_barrier_enabled(void) {\n  return cppgc::internal::WriteBarrier::IsEnabled() ? 1 : 0;\n}\n#endif\n`,
+    ),
+  );
+}
+
 /** Builds libnode on Windows with vcbuild.bat: `dll` is Node's own shared
  * library build, producing out/Release/libnode.dll and its import library.
  * There is no configure script on Windows; vcbuild writes config.gypi the
@@ -196,6 +218,7 @@ function buildLibnodeWindows(tree, stage, platform, pin) {
   }
   patchEmbedderSnapshotDataVisibility(tree);
   patchNodeIslandStackStart(tree);
+  patchCppgcBridgeExports(tree);
   const { arch } = platformInfo(platform);
   const args = ["release", arch, "dll", pin.icu === "small" ? "small-icu" : "full-icu"];
   const stamp = join(tree, ".scriptc-vcbuild-args");
