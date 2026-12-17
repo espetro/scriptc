@@ -101,6 +101,11 @@ jobs:
         with:
           path: .libnode-cache/${{ steps.key.outputs.path }}
           key: ${{ steps.key.outputs.key }}
+          # A first-time key only exists after a green job without this, so
+          # every bring-up iteration repays the full Node build. A partial
+          # tree is safe: the builders verify their stamps and msbuild/ninja
+          # resume incrementally.
+          save-always: true
 
       - name: Build the pack (Linux, manylinux_2_28)
         if: startsWith(matrix.platform, 'linux')
