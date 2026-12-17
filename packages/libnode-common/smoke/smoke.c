@@ -18,6 +18,8 @@
 #if defined(_WIN32)
 #include <windows.h>
 #include <psapi.h>
+/* psapi is not among MSVC's default-linked libraries. */
+#pragma comment(lib, "psapi.lib")
 #else
 #include <dlfcn.h>
 #include <poll.h>
