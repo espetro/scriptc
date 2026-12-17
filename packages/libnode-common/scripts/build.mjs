@@ -92,7 +92,10 @@ async function fetchSource(cacheRoot, pin) {
     throw new Error(`${name}.tar.xz has SHA-256 ${actual}, expected ${pin.tarballSha256}`);
   }
   rmSync(tree, { recursive: true, force: true });
-  run("tar", ["-xJf", tarball, "-C", join(cacheRoot, "src")]);
+  // --force-local: without it tar reads the drive-letter colon in a Windows
+  // path (D:\...) as a remote host and fails extraction.
+  const tarArgs = process.platform === "win32" ? ["--force-local"] : [];
+  run("tar", [...tarArgs, "-xJf", tarball, "-C", join(cacheRoot, "src")]);
   return tree;
 }
 

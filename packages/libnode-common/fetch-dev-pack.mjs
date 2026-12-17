@@ -52,7 +52,7 @@ async function fetchVerified({ urls, sha256 }, name) {
     console.log(`fetched ${name} from ${url} (sha256 ${sha256})`);
     const path = join(work, name);
     writeFileSync(path, bytes);
-    execFileSync("tar", ["-xzf", path, "-C", work]);
+    execFileSync("tar", [...(process.platform === "win32" ? ["--force-local"] : []), "-xzf", path, "-C", work]);
     return;
   }
   throw new Error(`no source for ${name} matched its pin:\n${failures.join("\n")}`);
