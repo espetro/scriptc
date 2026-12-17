@@ -126,7 +126,7 @@ function buildBridgeWindows({ headers, libnode, out, cxx, importLib }) {
 export function buildBridge({ headers, libnode, out, cxx, importLib }) {
   const darwin = process.platform === "darwin";
   if (process.platform === "win32") {
-    buildBridgeWindows({ headers, libnode, out, cxx });
+    buildBridgeWindows({ headers, libnode, out, cxx, importLib });
     return;
   }
   const compiler = cxx ?? process.env.CXX ?? (darwin ? "clang++" : "g++");
