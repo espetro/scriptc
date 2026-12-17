@@ -7625,7 +7625,7 @@ export function bindPatternTarget(
       // key must bind undefined rather than die in the conversion.
       if (g.type.kind !== "dyn" && evolvingAbsentCapableProperty(lowerer, name)) {
         const widened = lowerer.withUndefinedArmOf(g.type);
-        if (widened !== undefined) {
+        if (widened !== null) {
           g.type = widened;
         }
       }
@@ -7724,7 +7724,7 @@ export function bindPatternTarget(
       evolvingAbsentCapableProperty(lowerer, name)
     ) {
       const widened = lowerer.withUndefinedArmOf(type);
-      if (widened !== undefined) {
+      if (widened !== null) {
         type = widened;
         runtimeOptional = true;
       }
