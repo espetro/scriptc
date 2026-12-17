@@ -6,6 +6,9 @@ name: windows libnode spike
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - windows-libnode-spike
 
 permissions:
   contents: read
