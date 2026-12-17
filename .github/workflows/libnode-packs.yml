@@ -93,6 +93,7 @@ jobs:
 
       - name: Compute the libnode cache key
         id: key
+        shell: bash
         run: node packages/libnode-common/scripts/cache-key.mjs --platform ${{ matrix.platform }} >> "$GITHUB_OUTPUT"
 
       - name: Restore the libnode build
