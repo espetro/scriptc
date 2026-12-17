@@ -92,6 +92,9 @@ function buildBridgeWindows({ headers, libnode, out, cxx, importLib }) {
     compiler,
     [
       "/std:c++20",
+      // MSVC cl reports __cplusplus as C++98 without this; v8config.h
+      // hard-requires C++20.
+      "/Zc:__cplusplus",
       "/O2",
       "/EHsc",
       "/GR-",
