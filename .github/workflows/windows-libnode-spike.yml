@@ -1,0 +1,48 @@
+name: windows libnode spike
+
+# One-shot feasibility probe: does the pinned Node release build as
+# libnode.dll on a stock windows-latest runner, and what exactly lands in
+# out/Release? Not part of any build or test path; manual trigger only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: Build libnode.dll spike
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Fetch the pinned Node source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o node.tar.xz https://nodejs.org/dist/v24.22.3/node-v24.22.3.tar.xz
+          echo "48ca3aa8a9b02133356922ef4fc80200e00598c80a4ef446f7c39a459222593d  node.tar.xz" | sha256sum -c -
+          tar -xJf node.tar.xz
+
+      - name: Build libnode.dll
+        shell: cmd
+        run: |
+          cd node-v24.22.3
+          vcbuild.bat release x64 dll full-icu
+        timeout-minutes: 180
+
+      - name: Inventory the build output
+        shell: bash
+        if: always()
+        run: |
+          cd node-v24.22.3
+          ls -la out/Release/ 2>/dev/null | head -30 || echo "no out/Release"
+          ls -la out/Release/libnode.* 2>/dev/null || echo "no libnode artifacts"
+          echo "--- config.gypi shared/snapshot settings"
+          grep -E "node_shared|node_use_node_snapshot|icu_small" config.gypi 2>/dev/null | head -5 || true
