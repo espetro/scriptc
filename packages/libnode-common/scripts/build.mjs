@@ -169,14 +169,106 @@ function patchNodeIslandStackStart(tree) {
     source,
     text.replace(
       anchor,
-      `${anchor}\nextern "C" V8_BASE_EXPORT void\nscriptc_node_island_set_thread_stack_start(void* stack_start) {\n  thread_stack_start = stack_start;\n}\n`,
+      `${anchor}\n#ifdef _WIN32\nextern "C" __declspec(dllexport) void\n#else\nextern "C" V8_BASE_EXPORT void\n#endif\nscriptc_node_island_set_thread_stack_start(void* stack_start) {\n  thread_stack_start = stack_start;\n}\n`,
     ),
   );
+}
+
+/** Builds libnode on Windows with vcbuild.bat: `dll` is Node's own shared
+ * library build, producing out/Release/libnode.dll and its import library.
+ * There is no configure script on Windows; vcbuild writes config.gypi the
+ * same assertions read. Staging copies the DLL and the import library (the
+ * bridge's link input, build-pack.mjs) without stripping - MSVC keeps
+ * symbols in the separate PDB. */
+function buildLibnodeWindows(tree, stage, platform, pin) {
+  if (sourceVersion(tree) !== pin.nodeVersion) {
+    throw new Error(`${tree} is Node ${sourceVersion(tree)}, the pin is ${pin.nodeVersion}`);
+  }
+  patchEmbedderSnapshotDataVisibility(tree);
+  patchNodeIslandStackStart(tree);
+  const { arch } = platformInfo(platform);
+  const args = ["release", arch, "dll", pin.icu === "small" ? "small-icu" : "full-icu"];
+  const stamp = join(tree, ".scriptc-vcbuild-args");
+  const stampText = `${JSON.stringify(args)}\n`;
+  const built = join(tree, "out", "Release", "libnode.dll");
+  const started = Date.now();
+  if (!(existsSync(built) && existsSync(stamp) && readFileSync(stamp, "utf8") === stampText)) {
+    run("cmd.exe", ["/c", "call", join(tree, "vcbuild.bat"), ...args], { cwd: tree });
+    writeFileSync(stamp, stampText);
+  }
+  const buildSeconds = Math.round((Date.now() - started) / 1000);
+  const gypi = readFileSync(join(tree, "config.gypi"), "utf8");
+  for (const [setting, expected] of [
+    ["node_shared", "true"],
+    ["node_use_node_snapshot", "true"],
+    ["icu_small", pin.icu === "small" ? "true" : "false"],
+  ]) {
+    if (!gypi.includes(`"${setting}": "${expected}"`)) {
+      throw new Error(`config.gypi does not have ${setting}: ${expected}`);
+    }
+  }
+  const importLib = join(tree, "out", "Release", "libnode.lib");
+  for (const artifact of [built, importLib]) {
+    if (!existsSync(artifact)) throw new Error(`the Node build did not produce ${artifact}`);
+  }
+  const partial = `${stage}.partial`;
+  rmSync(partial, { recursive: true, force: true });
+  mkdirSync(join(partial, "lib"), { recursive: true });
+  copyFileSync(built, join(partial, "lib", "libnode.dll"));
+  copyFileSync(importLib, join(partial, "lib", "libnode.lib"));
+  const python = process.env.PYTHON ?? "python";
+  run(
+    python,
+    [
+      join(tree, "tools", "install.py"),
+      "install",
+      "--headers-only",
+      "--silent",
+      "--root-dir",
+      tree,
+      "--dest-dir",
+      join(partial, "headers"),
+      "--prefix",
+      "/",
+    ],
+    { cwd: tree },
+  );
+  const moduleVersion = moduleVersionOf(join(partial, "headers"));
+  if (moduleVersion !== pin.moduleVersion) {
+    throw new Error(
+      `Node ${pin.nodeVersion} has NODE_MODULE_VERSION ${moduleVersion}, the pin says ${pin.moduleVersion}`,
+    );
+  }
+  copyFileSync(join(tree, "LICENSE"), join(partial, "LICENSE"));
+  writeFileSync(
+    join(partial, "build.json"),
+    `${JSON.stringify(
+      {
+        nodeVersion: pin.nodeVersion,
+        moduleVersion,
+        vcbuildArgs: args,
+        icu: pin.icu,
+        toolchain: process.env.SCRIPTC_LIBNODE_TOOLCHAIN ?? "default",
+        buildSeconds,
+        builtBytes: statSync(built).size,
+        minimumGlibc: null,
+        libstdcxx: null,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  rmSync(stage, { recursive: true, force: true });
+  renameSync(partial, stage);
 }
 
 /** Configures and builds libnode in `tree`, then stages it into `stage`. */
 function buildLibnode(tree, stage, platform, pin) {
   const { os } = platformInfo(platform);
+  if (os === "win32") {
+    buildLibnodeWindows(tree, stage, platform, pin);
+    return;
+  }
   if (sourceVersion(tree) !== pin.nodeVersion) {
     throw new Error(`${tree} is Node ${sourceVersion(tree)}, the pin is ${pin.nodeVersion}`);
   }

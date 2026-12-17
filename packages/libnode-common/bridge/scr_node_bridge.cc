@@ -34,7 +34,11 @@
 #include <cppgc/heap-state.h>
 #include <cppgc/persistent.h>
 #include <cppgc/visitor.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#else
+#include <windows.h>
+#endif
 #include <node.h>
 #include <node_buffer.h>
 #include <node_api.h>
@@ -250,10 +254,26 @@ bool TakeFunction(Isolate *isolate, Local<Context> context, Local<Object> from, 
 // process-lifetime state is left to process exit, like the rest of Node's
 // per-process state. Packs whose libnode does not export the symbol keep
 // OpenSSL's default.
+#ifdef _WIN32
+// The libnode this bridge loaded with: its own static dependencies
+// (OpenSSL, the patched v8 stack setter) are exported from it. Windows
+// native addons link libnode explicitly, so no RTLD_GLOBAL promotion exists
+// or is needed.
+HMODULE LibnodeModule() { return GetModuleHandleA("libnode.dll"); }
+
+void *LibnodeSymbol(const char *name) {
+  const HMODULE module = LibnodeModule();
+  return module == nullptr ? nullptr
+                           : reinterpret_cast<void *>(GetProcAddress(module, name));
+}
+#else
+void *LibnodeSymbol(const char *name) { return dlsym(RTLD_DEFAULT, name); }
+#endif
+
 void KeepOpenSSLAtExit() {
   using InitCrypto = int (*)(uint64_t, const void *);
   constexpr uint64_t kNoAtExit = 0x00080000L; // OPENSSL_INIT_NO_ATEXIT (OpenSSL 3)
-  auto init = reinterpret_cast<InitCrypto>(dlsym(RTLD_DEFAULT, "OPENSSL_init_crypto"));
+  auto init = reinterpret_cast<InitCrypto>(LibnodeSymbol("OPENSSL_init_crypto"));
   if (init != nullptr) init(kNoAtExit, nullptr);
 }
 
@@ -271,18 +291,20 @@ char *Start(const ScrNodeBridgeHost *host, const char *bootstrap, const char *ar
             uintptr_t stack_limit) {
   if (g_setup) return nullptr;
   g_host = host;
+#ifndef _WIN32
   // Native addons resolve napi_* and node::* in the global scope: promote
   // libnode, a dependency of this library, to RTLD_GLOBAL.
   Dl_info info;
   if (dladdr(reinterpret_cast<void *>(&napi_create_function), &info) && info.dli_fname)
     dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL);
+#endif
   // A patched libnode takes the island stack answer directly. Optimized
   // builds bind v8::base::Stack internally, defeating the interposition at
   // the end of this file; the setter must run before V8 first caches the
   // pthread stack for this thread.
   using SetThreadStackStart = void (*)(void *);
   const auto setThreadStackStart = reinterpret_cast<SetThreadStackStart>(
-      dlsym(RTLD_DEFAULT, "scriptc_node_island_set_thread_stack_start"));
+      LibnodeSymbol("scriptc_node_island_set_thread_stack_start"));
   if (setThreadStackStart != nullptr) {
     const uintptr_t start = HostStackStart();
     if (start != 0) setThreadStackStart(reinterpret_cast<void *>(start));
@@ -3570,6 +3592,12 @@ SCR_V8_STACK_START(ScrV8ObtainCurrentThreadStackStart,
 #undef SCR_V8_STACK_START
 #endif
 
-extern "C" __attribute__((visibility("default"))) const ScrNodeBridge *scr_node_bridge_v1() {
+#ifdef _WIN32
+#define SCR_BRIDGE_EXPORT extern "C" __declspec(dllexport)
+#else
+#define SCR_BRIDGE_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+SCR_BRIDGE_EXPORT const ScrNodeBridge *scr_node_bridge_v1() {
   return &kBridge;
 }

@@ -66,7 +66,51 @@ function fileEntry(path) {
 
 /** The bridge library name on a platform. */
 export function bridgeName(os = process.platform) {
+  if (os === "win32") return "libscr_node_bridge.dll";
   return os === "darwin" ? "libscr_node_bridge.dylib" : "libscr_node_bridge.so";
+}
+
+/** The Windows bridge build: cl.exe against the same headers, linked to
+ * libnode through its import library. The import library is not part of the
+ * pack - it is a build-time artifact of the libnode build, expected next to
+ * the DLL (or named by SCRIPTC_LIBNODE_IMPORT_LIB). cl.exe needs the MSVC
+ * environment (vcvars64 or the CI's msvc-dev-cmd); the bridge exports only
+ * scr_node_bridge_v1, so no visibility flags apply. The CRT matches
+ * libnode's shared build (/MD). */
+function buildBridgeWindows({ headers, libnode, out, cxx, importLib }) {
+  const compiler = cxx ?? process.env.CXX ?? "cl.exe";
+  importLib =
+    importLib ??
+    process.env.SCRIPTC_LIBNODE_IMPORT_LIB ??
+    join(dirname(libnode), basename(libnode).replace(/\.dll$/i, ".lib"));
+  if (!existsSync(importLib)) {
+    throw new Error(
+      `${importLib} is missing: the bridge links libnode through its import library, staged next to libnode.dll by the pack build`,
+    );
+  }
+  execFileSync(
+    compiler,
+    [
+      "/std:c++20",
+      "/O2",
+      "/EHsc",
+      "/GR-",
+      "/MD",
+      "/DNOMINMAX",
+      "/DWIN32_LEAN_AND_MEAN",
+      "/nologo",
+      "/I",
+      runtimeSrc,
+      "/I",
+      headers,
+      join(here, "bridge/scr_node_bridge.cc"),
+      importLib,
+      "/link",
+      "/DLL",
+      `/OUT:${out}`,
+    ],
+    { stdio: "inherit" },
+  );
 }
 
 /** Compiles the bridge against `headers` (an include/node directory) and
@@ -79,8 +123,12 @@ export function bridgeName(os = process.platform) {
  * supported host's. A libnode that still needs libstdc++.so (the CI
  * development pack's prebuilt library) keeps the bridge dynamic, so the pack
  * holds one copy of the C++ runtime instead of two. */
-export function buildBridge({ headers, libnode, out, cxx }) {
+export function buildBridge({ headers, libnode, out, cxx, importLib }) {
   const darwin = process.platform === "darwin";
+  if (process.platform === "win32") {
+    buildBridgeWindows({ headers, libnode, out, cxx });
+    return;
+  }
   const compiler = cxx ?? process.env.CXX ?? (darwin ? "clang++" : "g++");
   const staticCxx = !darwin && cxxRuntimeDependencies(elfRequirements(libnode)).length === 0;
   let staticCxxArchive = null;
@@ -171,7 +219,11 @@ export function buildPack(options) {
   const libnode = join(out, libnodeName);
   if (resolve(options.libnode) !== libnode) copyFileSync(options.libnode, libnode);
   const bridge = join(out, bridgeName());
-  buildBridge({ headers, libnode, out: bridge, cxx: options.cxx });
+  const importLib =
+    process.platform === "win32"
+      ? join(dirname(resolve(options.libnode)), basename(options.libnode).replace(/\.dll$/i, ".lib"))
+      : undefined;
+  buildBridge({ headers, libnode, out: bridge, cxx: options.cxx, importLib });
   if (options.license) copyFileSync(options.license, join(out, "LICENSE"));
   const { nodeVersion, moduleVersion } = nodeVersionOf(headers);
   const manifest = {

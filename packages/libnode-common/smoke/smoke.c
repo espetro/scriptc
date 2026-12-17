@@ -11,18 +11,32 @@
  * memory go to stderr. */
 #include "scr_node_bridge.h"
 
-#include <dlfcn.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <psapi.h>
+#else
+#include <dlfcn.h>
+#include <poll.h>
 #include <sys/resource.h>
 #include <time.h>
+#endif
 
-#if defined(__APPLE__)
+#if defined(_WIN32)
+#define BRIDGE_NAME "libscr_node_bridge.dll"
+#elif defined(__APPLE__)
 #define BRIDGE_NAME "libscr_node_bridge.dylib"
 #else
 #define BRIDGE_NAME "libscr_node_bridge.so"
+#endif
+
+#if defined(_WIN32)
+/* LoadLibrary/GetProcAddress stand in for dlopen/dlsym; the timing and RSS
+ * diagnostics on stderr use the Win32 performance counter and process
+ * memory counters. None of this is part of the compared transcript. */
 #endif
 
 /* The bootstrap runs as the environment's main script. It hands the bridge
@@ -49,6 +63,27 @@ static const char kBootstrap[] =
     "  nextTick() {}, emit() {}, load() {}, sharedPush() {},\n"
     "};\n";
 
+#if defined(_WIN32)
+static double now_ms(void) {
+  LARGE_INTEGER frequency, counter;
+  QueryPerformanceFrequency(&frequency);
+  QueryPerformanceCounter(&counter);
+  return counter.QuadPart * 1e3 / frequency.QuadPart;
+}
+
+static long max_rss_kb(void) {
+  PROCESS_MEMORY_COUNTERS counters;
+  if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)) return 0;
+  return (long)(counters.PeakWorkingSetSize / 1024);
+}
+
+/* Whether libnode is already loaded: on Windows the bridge's own load is
+ * what maps it, so this is always no before the LoadLibrary below. */
+static int mapped(const char *needle) {
+  (void)needle;
+  return GetModuleHandleA("libnode.dll") != NULL ? 1 : 0;
+}
+#else
 static double now_ms(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -75,6 +110,7 @@ static int mapped(const char *needle) {
   fclose(maps);
   return found;
 }
+#endif
 
 /* The asynchronous expressions, by call id, and their outcomes. */
 static const char *const kAsync[] = {
@@ -157,14 +193,30 @@ int main(int argc, char **argv) {
   snprintf(path, sizeof path, "%s/%s", dir, BRIDGE_NAME);
   int before = mapped("/libnode.");
   double t0 = now_ms();
+#if defined(_WIN32)
+  /* The bridge depends on the pack's libnode.dll: search the bridge's own
+   * directory for it, as the runtime's loader does (scr_node_island.c). */
+  HMODULE library = LoadLibraryExA(
+      path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+  if (library == NULL) {
+    fprintf(stderr, "smoke: LoadLibrary %s failed (%lu)\n", path, GetLastError());
+    return 1;
+  }
+#else
   void *library = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
   if (library == NULL) {
     fprintf(stderr, "smoke: %s\n", dlerror());
     return 1;
   }
+#endif
   double t1 = now_ms();
+#if defined(_WIN32)
+  const ScrNodeBridge *(*entry)(void) =
+      (const ScrNodeBridge *(*)(void))GetProcAddress(library, SCR_NODE_BRIDGE_ENTRY);
+#else
   const ScrNodeBridge *(*entry)(void) =
       (const ScrNodeBridge *(*)(void))dlsym(library, SCR_NODE_BRIDGE_ENTRY);
+#endif
   if (entry == NULL) {
     fprintf(stderr, "smoke: %s has no %s\n", path, SCR_NODE_BRIDGE_ENTRY);
     return 1;
