@@ -20,6 +20,7 @@ import { bridgeAbi, bridgeHeader, commonRoot, readPin, repoRoot } from "./pin.mj
 /** The host's pack platform name. */
 export function hostPlatform() {
   if (process.platform === "darwin") return `darwin-${process.arch}`;
+  if (process.platform === "win32") return `win32-${process.arch}`;
   return `${process.platform}-${process.arch}-gnu`;
 }
 
@@ -37,7 +38,7 @@ export function expectedTranscript(pin = readPin(), abi = bridgeAbi()) {
     `new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', dateStyle: 'full' }).format(0) => R"${icuSmall ? "Thursday, January 1, 1970" : "1970年1月1日木曜日"}"`,
     `require('node:crypto').createHash('sha256').update('scriptc').digest('hex') => R"${sha256Hex("scriptc")}"`,
     `require('node:zlib').gunzipSync(require('node:zlib').gzipSync('round trip')).toString() => R"round trip"`,
-    `[typeof require('node:fs').readFileSync, require('node:path').join('a', 'b')] => R["function","a/b"]`,
+    `[typeof require('node:fs').readFileSync, require('node:path').join('a', 'b')] => R["function","${process.platform === "win32" ? "a\\b" : "a/b"}"]`,
     `null.property => T{"error":{"name":"TypeError","message":"Cannot read properties of null (reading 'property')"}}`,
     `await new Promise((resolve) => setTimeout(() => resolve('timer fired'), 5)) => R"timer fired"`,
     "await require('node:fs/promises').readFile(process.execPath).then((b) => b.length > 0) => Rtrue",
@@ -52,25 +53,42 @@ function sha256Hex(text) {
 }
 
 /** Compiles and runs the smoke test; returns its stdout and stderr. */
-export function runSmoke(pack, cc = process.env.CC ?? "cc") {
+export function runSmoke(
+  pack,
+  cc = process.env.CC ?? (process.platform === "win32" ? "cl.exe" : "cc"),
+) {
   const work = mkdtempSync(join(tmpdir(), "scriptc-libnode-smoke-"));
   try {
-    const binary = join(work, "smoke");
+    const binary = join(work, process.platform === "win32" ? "smoke.exe" : "smoke");
     execFileSync(
       cc,
-      [
-        "-std=c11",
-        ...(process.platform === "linux" ? ["-D_POSIX_C_SOURCE=200809L", "-D_DEFAULT_SOURCE"] : []),
-        "-O2",
-        "-Wall",
-        "-Werror",
-        "-I",
-        dirname(bridgeHeader),
-        join(commonRoot, "smoke", "smoke.c"),
-        ...(process.platform === "linux" ? ["-ldl"] : []),
-        "-o",
-        binary,
-      ],
+      process.platform === "win32"
+        ? [
+            "/std:c11",
+            "/O2",
+            "/W3",
+            "/nologo",
+            "/I",
+            dirname(bridgeHeader),
+            join(commonRoot, "smoke", "smoke.c"),
+            "/link",
+            `/OUT:${binary}`,
+          ]
+        : [
+            "-std=c11",
+            ...(process.platform === "linux"
+              ? ["-D_POSIX_C_SOURCE=200809L", "-D_DEFAULT_SOURCE"]
+              : []),
+            "-O2",
+            "-Wall",
+            "-Werror",
+            "-I",
+            dirname(bridgeHeader),
+            join(commonRoot, "smoke", "smoke.c"),
+            ...(process.platform === "linux" ? ["-ldl"] : []),
+            "-o",
+            binary,
+          ],
       { stdio: "inherit" },
     );
     const result = spawnSync(binary, [pack], { encoding: "utf8", env: { ...process.env } });

@@ -52,7 +52,16 @@ async function fetchVerified({ urls, sha256 }, name) {
     console.log(`fetched ${name} from ${url} (sha256 ${sha256})`);
     const path = join(work, name);
     writeFileSync(path, bytes);
-    execFileSync("tar", ["-xzf", path, "-C", work]);
+    const msys = (p) =>
+      p.replace(/^([A-Za-z]):[\\/]/, (_, d) => `/${d.toLowerCase()}/`).replaceAll("\\", "/");
+    const win = process.platform === "win32";
+    execFileSync("tar", [
+      ...(win ? ["--force-local"] : []),
+      "-xzf",
+      win ? msys(path) : path,
+      "-C",
+      win ? msys(work) : work,
+    ]);
     return;
   }
   throw new Error(`no source for ${name} matched its pin:\n${failures.join("\n")}`);

@@ -92,7 +92,17 @@ async function fetchSource(cacheRoot, pin) {
     throw new Error(`${name}.tar.xz has SHA-256 ${actual}, expected ${pin.tarballSha256}`);
   }
   rmSync(tree, { recursive: true, force: true });
-  run("tar", ["-xJf", tarball, "-C", join(cacheRoot, "src")]);
+  // Git Bash's GNU tar neither reads drive-letter paths (D:\...) nor treats
+  // their colon as local without --force-local; pass MSYS-style /d/... paths.
+  const msys = (path) =>
+    path
+      .replace(/^([A-Za-z]):[\\/]/, (_, drive) => `/${drive.toLowerCase()}/`)
+      .replaceAll("\\", "/");
+  const tarArgs = process.platform === "win32" ? ["--force-local"] : [];
+  const tarballArg = process.platform === "win32" ? msys(tarball) : tarball;
+  const destArg =
+    process.platform === "win32" ? msys(join(cacheRoot, "src")) : join(cacheRoot, "src");
+  run("tar", [...tarArgs, "-xJf", tarballArg, "-C", destArg]);
   return tree;
 }
 
@@ -141,18 +151,21 @@ function compileEnvironment(platform, pin) {
  * shared-library export; the bridge uses that API across the libnode boundary. */
 function patchEmbedderSnapshotDataVisibility(tree) {
   const header = join(tree, "src", "node.h");
-  const text = readFileSync(header, "utf8");
-  if (text.includes("class NODE_EXTERN_PRIVATE EmbedderSnapshotData")) return;
-  if (!text.includes("class EmbedderSnapshotData {")) {
-    throw new Error(`EmbedderSnapshotData declaration not found in ${header}`);
+  let text = readFileSync(header, "utf8");
+  const annotations = [
+    ["class EmbedderSnapshotData {", "class NODE_EXTERN_PRIVATE EmbedderSnapshotData {"],
+    // MSVC class-level dllexport does not reach nested classes, and the
+    // bridge links the deleter's operator() through the unique_ptr.
+    ["struct DeleteSnapshotData {", "struct NODE_EXTERN_PRIVATE DeleteSnapshotData {"],
+  ];
+  let touched = false;
+  for (const [plain, annotated] of annotations) {
+    if (text.includes(annotated)) continue;
+    if (!text.includes(plain)) throw new Error(`${plain} not found in ${header}`);
+    text = text.replace(plain, annotated);
+    touched = true;
   }
-  writeFileSync(
-    header,
-    text.replace(
-      "class EmbedderSnapshotData {",
-      "class NODE_EXTERN_PRIVATE EmbedderSnapshotData {",
-    ),
-  );
+  if (touched) writeFileSync(header, text);
 }
 
 /** Lets the bridge give V8 the runtime stack that Node island calls run on.
@@ -169,14 +182,146 @@ function patchNodeIslandStackStart(tree) {
     source,
     text.replace(
       anchor,
-      `${anchor}\nextern "C" V8_BASE_EXPORT void\nscriptc_node_island_set_thread_stack_start(void* stack_start) {\n  thread_stack_start = stack_start;\n}\n`,
+      `${anchor}\n#ifdef _WIN32\nextern "C" __declspec(dllexport) void\n#else\nextern "C" V8_BASE_EXPORT void\n#endif\nscriptc_node_island_set_thread_stack_start(void* stack_start) {\n  thread_stack_start = stack_start;\n}\n`,
     ),
   );
+}
+
+/** Nothing inside libnode references cppgc::subtle::HeapState::IsMarking or
+ * the WriteBarrier entry flag, so /OPT:REF dead-strips their objects from a
+ * Windows libnode.dll even though the classes are dllexport-marked (the
+ * published metacall build lacks both, and the bridge links them directly).
+ * Anchoring the symbols in node.cc keeps them in the DLL. The anchor cannot
+ * live in v8_libbase (platform.cc): the host tools torque and
+ * bytecode_builtins_list_generator link v8_libbase without cppgc, so the
+ * references break their links - node.cc compiles only into node.exe and
+ * libnode.dll, which link all of v8. POSIX builds export the symbols
+ * already; the hooks compile to Windows-only definitions. */
+function patchCppgcBridgeExports(tree) {
+  const source = join(tree, "src", "node.cc");
+  const text = readFileSync(source, "utf8");
+  if (text.includes("scriptc_cppgc_write_barrier_enabled")) return;
+  const anchor = '#include "cppgc/platform.h"\n';
+  if (!text.includes(anchor)) throw new Error(`cppgc include not found in ${source}`);
+  writeFileSync(
+    source,
+    text.replace(
+      anchor,
+      `${anchor}\n#ifdef _WIN32\n#include "cppgc/heap-state.h"\n#include "cppgc/internal/write-barrier.h"\n\nextern "C" __declspec(dllexport) void* const scriptc_cppgc_is_marking_address =\n    reinterpret_cast<void*>(&cppgc::subtle::HeapState::IsMarking);\n\nextern "C" __declspec(dllexport) int\nscriptc_cppgc_write_barrier_enabled(void) {\n  return cppgc::internal::WriteBarrier::IsEnabled() ? 1 : 0;\n}\n#endif\n`,
+    ),
+  );
+}
+
+/** The write_barrier_enabled_ entry flag is private, and MSVC class-level
+ * dllexport does not export it (the bridge links it through the inlined
+ * write-barrier checks). An explicit dllexport on the out-of-line definition
+ * exports a member regardless of access. */
+function patchWriteBarrierFlagExport(tree) {
+  const source = join(tree, "deps", "v8", "src", "heap", "cppgc", "write-barrier.cc");
+  const text = readFileSync(source, "utf8");
+  const definition = "AtomicEntryFlag WriteBarrier::write_barrier_enabled_;";
+  if (text.includes(`__declspec(dllexport) ${definition}`)) return;
+  if (!text.includes(definition))
+    throw new Error(`write_barrier_enabled_ definition not found in ${source}`);
+  writeFileSync(source, text.replace(definition, `__declspec(dllexport) ${definition}`));
+}
+
+/** Builds libnode on Windows with vcbuild.bat: `dll` is Node's own shared
+ * library build, producing out/Release/libnode.dll and its import library.
+ * There is no configure script on Windows; vcbuild writes config.gypi the
+ * same assertions read. Staging copies the DLL and the import library (the
+ * bridge's link input, build-pack.mjs) without stripping - MSVC keeps
+ * symbols in the separate PDB. */
+function buildLibnodeWindows(tree, stage, platform, pin) {
+  if (sourceVersion(tree) !== pin.nodeVersion) {
+    throw new Error(`${tree} is Node ${sourceVersion(tree)}, the pin is ${pin.nodeVersion}`);
+  }
+  patchEmbedderSnapshotDataVisibility(tree);
+  patchNodeIslandStackStart(tree);
+  patchCppgcBridgeExports(tree);
+  patchWriteBarrierFlagExport(tree);
+  const { arch } = platformInfo(platform);
+  const args = ["release", arch, "dll", pin.icu === "small" ? "small-icu" : "full-icu"];
+  const built = join(tree, "out", "Release", "libnode.dll");
+  const started = Date.now();
+  // vcbuild always runs: msbuild no-ops an untouched tree in about a minute
+  // and incrementally rebuilds one whose sources the patches touched. Skipping
+  // on a stamp would ship a cached dll built before the latest patch - the
+  // same reason the POSIX path always lets ninja decide.
+  run("cmd.exe", ["/c", "call", join(tree, "vcbuild.bat"), ...args], { cwd: tree });
+  const buildSeconds = Math.round((Date.now() - started) / 1000);
+  const gypi = readFileSync(join(tree, "config.gypi"), "utf8");
+  for (const [setting, expected] of [
+    ["node_shared", "true"],
+    ["node_use_node_snapshot", "true"],
+    ["icu_small", pin.icu === "small" ? "true" : "false"],
+  ]) {
+    if (!gypi.includes(`"${setting}": "${expected}"`)) {
+      throw new Error(`config.gypi does not have ${setting}: ${expected}`);
+    }
+  }
+  const importLib = join(tree, "out", "Release", "libnode.lib");
+  for (const artifact of [built, importLib]) {
+    if (!existsSync(artifact)) throw new Error(`the Node build did not produce ${artifact}`);
+  }
+  const partial = `${stage}.partial`;
+  rmSync(partial, { recursive: true, force: true });
+  mkdirSync(join(partial, "lib"), { recursive: true });
+  copyFileSync(built, join(partial, "lib", "libnode.dll"));
+  copyFileSync(importLib, join(partial, "lib", "libnode.lib"));
+  const python = process.env.PYTHON ?? "python";
+  run(
+    python,
+    [
+      join(tree, "tools", "install.py"),
+      "install",
+      "--headers-only",
+      "--silent",
+      "--root-dir",
+      tree,
+      "--dest-dir",
+      join(partial, "headers"),
+      "--prefix",
+      "/",
+    ],
+    { cwd: tree },
+  );
+  const moduleVersion = moduleVersionOf(join(partial, "headers"));
+  if (moduleVersion !== pin.moduleVersion) {
+    throw new Error(
+      `Node ${pin.nodeVersion} has NODE_MODULE_VERSION ${moduleVersion}, the pin says ${pin.moduleVersion}`,
+    );
+  }
+  copyFileSync(join(tree, "LICENSE"), join(partial, "LICENSE"));
+  writeFileSync(
+    join(partial, "build.json"),
+    `${JSON.stringify(
+      {
+        nodeVersion: pin.nodeVersion,
+        moduleVersion,
+        vcbuildArgs: args,
+        icu: pin.icu,
+        toolchain: process.env.SCRIPTC_LIBNODE_TOOLCHAIN ?? "default",
+        buildSeconds,
+        builtBytes: statSync(built).size,
+        minimumGlibc: null,
+        libstdcxx: null,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  rmSync(stage, { recursive: true, force: true });
+  renameSync(partial, stage);
 }
 
 /** Configures and builds libnode in `tree`, then stages it into `stage`. */
 function buildLibnode(tree, stage, platform, pin) {
   const { os } = platformInfo(platform);
+  if (os === "win32") {
+    buildLibnodeWindows(tree, stage, platform, pin);
+    return;
+  }
   if (sourceVersion(tree) !== pin.nodeVersion) {
     throw new Error(`${tree} is Node ${sourceVersion(tree)}, the pin is ${pin.nodeVersion}`);
   }
