@@ -151,18 +151,21 @@ function compileEnvironment(platform, pin) {
  * shared-library export; the bridge uses that API across the libnode boundary. */
 function patchEmbedderSnapshotDataVisibility(tree) {
   const header = join(tree, "src", "node.h");
-  const text = readFileSync(header, "utf8");
-  if (text.includes("class NODE_EXTERN_PRIVATE EmbedderSnapshotData")) return;
-  if (!text.includes("class EmbedderSnapshotData {")) {
-    throw new Error(`EmbedderSnapshotData declaration not found in ${header}`);
+  let text = readFileSync(header, "utf8");
+  const annotations = [
+    ["class EmbedderSnapshotData {", "class NODE_EXTERN_PRIVATE EmbedderSnapshotData {"],
+    // MSVC class-level dllexport does not reach nested classes, and the
+    // bridge links the deleter's operator() through the unique_ptr.
+    ["struct DeleteSnapshotData {", "struct NODE_EXTERN_PRIVATE DeleteSnapshotData {"],
+  ];
+  let touched = false;
+  for (const [plain, annotated] of annotations) {
+    if (text.includes(annotated)) continue;
+    if (!text.includes(plain)) throw new Error(`${plain} not found in ${header}`);
+    text = text.replace(plain, annotated);
+    touched = true;
   }
-  writeFileSync(
-    header,
-    text.replace(
-      "class EmbedderSnapshotData {",
-      "class NODE_EXTERN_PRIVATE EmbedderSnapshotData {",
-    ),
-  );
+  if (touched) writeFileSync(header, text);
 }
 
 /** Lets the bridge give V8 the runtime stack that Node island calls run on.
@@ -209,6 +212,20 @@ function patchCppgcBridgeExports(tree) {
   );
 }
 
+/** The write_barrier_enabled_ entry flag is private, and MSVC class-level
+ * dllexport does not export it (the bridge links it through the inlined
+ * write-barrier checks). An explicit dllexport on the out-of-line definition
+ * exports a member regardless of access. */
+function patchWriteBarrierFlagExport(tree) {
+  const source = join(tree, "deps", "v8", "src", "heap", "cppgc", "write-barrier.cc");
+  const text = readFileSync(source, "utf8");
+  const definition = "AtomicEntryFlag WriteBarrier::write_barrier_enabled_;";
+  if (text.includes(`__declspec(dllexport) ${definition}`)) return;
+  if (!text.includes(definition))
+    throw new Error(`write_barrier_enabled_ definition not found in ${source}`);
+  writeFileSync(source, text.replace(definition, `__declspec(dllexport) ${definition}`));
+}
+
 /** Builds libnode on Windows with vcbuild.bat: `dll` is Node's own shared
  * library build, producing out/Release/libnode.dll and its import library.
  * There is no configure script on Windows; vcbuild writes config.gypi the
@@ -222,6 +239,7 @@ function buildLibnodeWindows(tree, stage, platform, pin) {
   patchEmbedderSnapshotDataVisibility(tree);
   patchNodeIslandStackStart(tree);
   patchCppgcBridgeExports(tree);
+  patchWriteBarrierFlagExport(tree);
   const { arch } = platformInfo(platform);
   const args = ["release", arch, "dll", pin.icu === "small" ? "small-icu" : "full-icu"];
   const stamp = join(tree, ".scriptc-vcbuild-args");
