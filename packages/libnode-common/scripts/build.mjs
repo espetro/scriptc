@@ -242,14 +242,13 @@ function buildLibnodeWindows(tree, stage, platform, pin) {
   patchWriteBarrierFlagExport(tree);
   const { arch } = platformInfo(platform);
   const args = ["release", arch, "dll", pin.icu === "small" ? "small-icu" : "full-icu"];
-  const stamp = join(tree, ".scriptc-vcbuild-args");
-  const stampText = `${JSON.stringify(args)}\n`;
   const built = join(tree, "out", "Release", "libnode.dll");
   const started = Date.now();
-  if (!(existsSync(built) && existsSync(stamp) && readFileSync(stamp, "utf8") === stampText)) {
-    run("cmd.exe", ["/c", "call", join(tree, "vcbuild.bat"), ...args], { cwd: tree });
-    writeFileSync(stamp, stampText);
-  }
+  // vcbuild always runs: msbuild no-ops an untouched tree in about a minute
+  // and incrementally rebuilds one whose sources the patches touched. Skipping
+  // on a stamp would ship a cached dll built before the latest patch - the
+  // same reason the POSIX path always lets ninja decide.
+  run("cmd.exe", ["/c", "call", join(tree, "vcbuild.bat"), ...args], { cwd: tree });
   const buildSeconds = Math.round((Date.now() - started) / 1000);
   const gypi = readFileSync(join(tree, "config.gypi"), "utf8");
   for (const [setting, expected] of [
